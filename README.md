@@ -50,6 +50,7 @@ Dragon Education — учебные приключения с драконом: 
 - `assets/three.min.js` — three.js 0.149 (MIT)
 - `assets/zavr-model.js` — переиспользуемая 3D-модель Завра и попугая (`ZavrModel.buildZavr`, `ZavrModel.buildParrot`); подключается к любой сцене three.js
 - `assets/zavr-model-v3.js` — «Лепка 2»: Завр, слепленный по замерам референсов (использует инструменты лепки из `zavr-model.js`)
+- `voxel.html` — «Воксельный Завр» на отдельной странице (~415 тыс. кубиков, своя анимация, без звука); данные `assets/voxel/zavr.json` и `zavr.bin` собирает `dev/voxel/voxelize.mjs` из `assets/models/zavr-meshy.glb`
 - `assets/zavr-model-meshy.js`, `assets/models/zavr-meshy.glb` — «Meshy»: модель подготовлена скриптами из `dev/meshy/` (см. там README); грузится только с сервера, иначе показывается «Лепка 2»
 - `assets/zavr-model-classic.js` — исходный Завр и попугай из примитивов с тем же интерфейсом, для сравнения
 - `dev/zavr-viewer.html` — просмотр модели со всех сторон, минимальный пример подключения
