@@ -729,7 +729,7 @@ function onMove(e){const rc=$('#cv').getBoundingClientRect();Z.look=(e.clientX-r
   if(drag&&Z.dino.visible){const dx=e.clientX-drag.x;drag.x=e.clientX;drag.moved+=Math.abs(dx);if(drag.moved>10){Z.spinV+=dx*.0035;if(Math.abs(dx)>14&&performance.now()-(Z.lastWh||0)>220){Z.lastWh=performance.now();sfx.whoosh()}}}}
 function onUp(e){if(!drag)return;const d=drag;drag=null;if(d.moved<=10)onTap(e)}
 function setExpr(name,sec){Z.expr={name,t:sec}}
-function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if(!h)return;const part=partOf(h.object);$('#talkHint').classList.add('off');
+function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if(!h)return;const part=(Z.partAt&&Z.partAt(h))||partOf(h.object); // тело — одна поверхность: пузо и хвост определяет модель$('#talkHint').classList.add('off');
   if(part==='parrot'){parrotTalk(true);return}
   if(part==='cannon'){fireCannon();return}
   if(!Z.dino.visible)return;
