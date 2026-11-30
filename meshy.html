@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Завр из Meshy — Dragon Education</title>
+<link rel="icon" href="assets/dragon_greeting.svg" type="image/svg+xml">
+<style>
+  :root{--ink:#f3f5ff;--sub:#aab3e8}
+  html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#3b4fae 0%,#1d2766 55%,#0f1438 100%);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink)}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  .top{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 16px);display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
+  .top>*{pointer-events:auto}
+  h1{margin:0;font:800 26px/1.1 system-ui,-apple-system,sans-serif}
+  .sub{margin-top:6px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sub);max-width:260px}
+  a.back{flex:none;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);font:600 14px/1 system-ui,sans-serif;text-decoration:none}
+  .hint{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap;transition:opacity .5s}
+  .hint.off{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="top"><div><h1>Завр из Meshy</h1><div class="sub" id="sub">Загружаю модель…</div></div><a class="back" href="index.html">← К Завру</a></div>
+<div class="hint" id="hint">Нажми на Завра · потяни, чтобы покрутить</div>
+<script src="assets/three.min.js"></script>
+<script>
+(async () => {
+'use strict';
+/* Отдельная страница: форма — модель Meshy (assets/models/zavr-meshy.glb, со скелетом и весами).
+ * Здесь: ключ убран и дыры в кулаке закрыты, сетка сглажена, свой набор анимаций для её скелета. Без звука. */
+const T = THREE; T.ColorManagement.legacyMode = false; // цвета в sRGB, свет — в линейном пространстве
+
+/* ---------- загрузка GLB без GLTFLoader ---------- */
+const buf = await (await fetch('assets/models/zavr-meshy.glb')).arrayBuffer();
+const jl = new DataView(buf).getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), BIN = 20 + jl + 8;
+const CT = { 5126: Float32Array, 5125: Uint32Array, 5121: Uint8Array, 5120: Int8Array }, NC = { SCALAR: 1, VEC3: 3, VEC4: 4 };
+const acc = i => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], Ct = CT[a.componentType]; return new Ct(buf.slice(BIN + (v.byteOffset || 0), BIN + (v.byteOffset || 0) + a.count * NC[a.type] * Ct.BYTES_PER_ELEMENT)); };
+const AT = J.meshes[0].primitives[0].attributes;
+let P = acc(AT.POSITION), N8 = acc(AT.NORMAL), COL = acc(AT.COLOR_0), JN = acc(AT.JOINTS_0), WT = acc(AT.WEIGHTS_0), PT = acc(AT._PART), I = acc(J.meshes[0].primitives[0].indices);
+const BONES = J.extras.bones, BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
+
+/* ---------- ключ убрать, дыры в кулаке закрыть ---------- */
+{
+  const keep = [];
+  // ключ целиком: и золото, и ушко, которое при раскраске получило цвет кожи; кулак остаётся
+  const isKey = i => { if (PT[i * 4] === 2) return true; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], fist = y < -.115 && y > -.43 && Math.hypot(x + .48, (z - .44) * .8) < .17; return x < -.37 && x > -.72 && z > .3 && y > -.46 && y < .2 && !fist; };
+  for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (isKey(a) || isKey(b) || isKey(c)) continue; keep.push(a, b, c); }
+  // ключ — отдельный кусок, но кулак вокруг него остаётся с дырами: их края — рёбра, у которых один треугольник
+  const pk = i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map(v => Math.round(v * 1e4)).join(','); // одинаковые точки после разреза — одна вершина
+  const weld = new Map(), wid = i => { const k = pk(i); if (!weld.has(k)) weld.set(k, i); return weld.get(k); };
+  const edges = new Map(); for (let t = 0; t < keep.length; t += 3) for (let k = 0; k < 3; k++) { const a = keep[t + k], b = keep[t + (k + 1) % 3], wa = wid(a), wb = wid(b), key = wa < wb ? wa + '_' + wb : wb + '_' + wa; const e = edges.get(key); if (e) e.n++; else edges.set(key, { n: 1, a, b }); }
+  const nearKey = i => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; return x < -.33 && x > -.72 && z > .25 && y > -.48 && y < .16; };
+  const next = new Map(); for (const e of edges.values()) if (e.n === 1 && nearKey(e.a) && nearKey(e.b)) next.set(e.b, e.a); // обход по краю дыры
+  const seen = new Set(), NP = [...P], NN = [...N8], NC2 = [...COL], NJ = [...JN], NW = [...WT], NPT = [...PT]; let holes = 0;
+  for (const s of next.keys()) {
+    if (seen.has(s)) continue; const loop = []; let v = s; while (v !== undefined && !seen.has(v) && loop.length < 4000) { seen.add(v); loop.push(v); v = next.get(v); }
+    if (loop.length < 3) continue; holes++;
+    const c = NP.length / 3; let cx = 0, cy = 0, cz = 0; loop.forEach(i => { cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; });
+    NP.push(cx / loop.length, cy / loop.length, cz / loop.length); const r = loop[0];
+    NN.push(N8[r * 4], N8[r * 4 + 1], N8[r * 4 + 2], 0); NC2.push(COL[r * 4], COL[r * 4 + 1], COL[r * 4 + 2], COL[r * 4 + 3]); NJ.push(...JN.slice(r * 4, r * 4 + 4)); NW.push(...WT.slice(r * 4, r * 4 + 4)); NPT.push(0, PT[r * 4 + 1], 0, 0);
+    for (let k = 0; k < loop.length; k++) keep.push(loop[k], loop[(k + 1) % loop.length], c);
+  }
+  P = Float32Array.from(NP); N8 = Int8Array.from(NN); COL = Uint8Array.from(NC2); JN = Uint8Array.from(NJ); WT = Uint8Array.from(NW); PT = Uint8Array.from(NPT); I = Uint32Array.from(keep);
+  console.log('ключ убран, закрыто дыр:', holes);
+}
+// неиспользуемые вершины ключа не мешают: их нет в треугольниках
+
+/* ---------- сглаживание сетки: форма (Таубин), нормали, границы цветов ---------- */
+const n = P.length / 3;
+{
+  const key = i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map(v => Math.round(v * 1e4)).join(','), rep = new Int32Array(n), map = new Map();
+  for (let i = 0; i < n; i++) { const k = key(i); if (!map.has(k)) map.set(k, i); rep[i] = map.get(k); } // вершины на разрезах двигаются вместе
+  const nb = Array.from({ length: n }, () => new Set());
+  for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = rep[I[t + k]], b = rep[I[t + (k + 1) % 3]]; if (a !== b) { nb[a].add(b); nb[b].add(a); } }
+  const reps = [...new Set(rep)], tmp = new Float32Array(n * 3);
+  for (let it = 0; it < 5; it++) for (const lam of [.5, -.53]) {
+    for (const i of reps) { const s = nb[i]; if (!s.size) continue; let x = 0, y = 0, z = 0; for (const j of s) { x += P[j * 3]; y += P[j * 3 + 1]; z += P[j * 3 + 2]; } tmp[i * 3] = (x / s.size - P[i * 3]) * lam; tmp[i * 3 + 1] = (y / s.size - P[i * 3 + 1]) * lam; tmp[i * 3 + 2] = (z / s.size - P[i * 3 + 2]) * lam; }
+    for (const i of reps) { P[i * 3] += tmp[i * 3]; P[i * 3 + 1] += tmp[i * 3 + 1]; P[i * 3 + 2] += tmp[i * 3 + 2]; }
+  }
+  for (let i = 0; i < n; i++) if (rep[i] !== i) { P[i * 3] = P[rep[i] * 3]; P[i * 3 + 1] = P[rep[i] * 3 + 1]; P[i * 3 + 2] = P[rep[i] * 3 + 2]; }
+  // цвет: мягкие границы участков (два прохода усреднения), класс материала не трогаем
+  const C = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) C[i * 3 + k] = COL[i * 4 + k];
+  for (let it = 0; it < 2; it++) { const nc = C.slice(); for (const i of reps) { const s = nb[i]; let r = C[i * 3] * 2, g = C[i * 3 + 1] * 2, b = C[i * 3 + 2] * 2; for (const j of s) { r += C[j * 3]; g += C[j * 3 + 1]; b += C[j * 3 + 2]; } const d = s.size + 2; nc[i * 3] = r / d; nc[i * 3 + 1] = g / d; nc[i * 3 + 2] = b / d; } C.set(nc); }
+  for (let i = 0; i < n; i++) { const r = rep[i]; for (let k = 0; k < 3; k++) COL[i * 4 + k] = Math.round(C[r * 3 + k]); }
+}
+
+/* ---------- сцена и глянцевый материал ---------- */
+const S = 2.35, OY = .952; // единицы модели → сцена: рост ~4.5, ступни на y = 0
+const cv = document.getElementById('cv'), R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+R.setPixelRatio(Math.min(2, devicePixelRatio)); R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
+R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .1, 100);
+const env = (() => { // студийное окружение: светлый верх, два софтбокса
+  const sc = new T.Scene(); sc.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;void main(){gl_FragColor=vec4(mix(vec3(.12,.14,.3),vec3(.85,.9,1.),smoothstep(-.3,.8,v.y)),1.);}' })));
+  const box = (w, h, p, c) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); sc.add(m); };
+  box(5, 4, [-4, 5, 6], new T.Color(3, 2.9, 2.7)); box(4, 6, [6, 3, -5], new T.Color(1.4, 1.8, 2.8));
+  const pm = new T.PMREMGenerator(R), t = pm.fromScene(sc, .02).texture; pm.dispose(); return t;
+})();
+scene.add(new T.HemisphereLight(0xbcd0ff, 0x2a2244, .55));
+const key = new T.DirectionalLight(0xfff0dc, 1.7); key.position.set(4, 9, 7); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -3.5, right: 3.5, top: 4, bottom: -2, near: 1, far: 30 }); key.shadow.bias = -.0004; key.shadow.normalBias = .03; scene.add(key);
+const rim = new T.DirectionalLight(0x7fb4ff, 1.1); rim.position.set(-5, 4, -6); scene.add(rim);
+// подиум: гладкая каменная шайба с золотым кантом
+{ const ped = new T.Mesh(new T.CylinderGeometry(2.2, 2.35, .35, 96), new T.MeshPhysicalMaterial({ color: 0x2c376f, roughness: .55, clearcoat: .4, envMap: env, envMapIntensity: .6 })); ped.position.y = -.18; ped.receiveShadow = true; scene.add(ped);
+  const rimG = new T.Mesh(new T.TorusGeometry(2.22, .035, 12, 160), new T.MeshPhysicalMaterial({ color: 0xffc12e, metalness: .7, roughness: .25, envMap: env })); rimG.rotation.x = Math.PI / 2; rimG.position.y = .0; scene.add(rimG); }
+
+/* ---------- кости (порядок — как в файле модели) ---------- */
+const W = (x, y, z) => new T.Vector3(x * S, (y + OY) * S, z * S);
+const root = new T.Group(); scene.add(root); const B = {};
+const bone = (name, parent, wp, rot) => { const b = new T.Bone(); b.name = name; if (rot) b.rotation.set(...rot); parent.add(b); parent.updateMatrixWorld(true); b.position.copy(parent.worldToLocal(wp.clone())); b.updateMatrixWorld(true); B[name] = b; return b; };
+bone('hips', root, new T.Vector3(0, 1.05, 0)); bone('body', B.hips, W(0, -.3, 0)); bone('legL', B.hips, W(-.2, -.62, .05)); bone('legR', B.hips, W(.2, -.62, .05));
+{ let tp = B.hips; [-.4, -.47, -.53, -.58].forEach((z, i) => { tp = bone('tail' + i, tp, W(0, -.55 - (z + .4) * .5, z)); }); }
+bone('neck', B.hips, W(0, -.03, .08)); bone('head', B.neck, W(0, -.03, .08)); bone('jaw', B.head, W(0, .03, .12));
+bone('eyeL', B.head, W(-.125, .325, .45)); bone('eyeR', B.head, W(.17, .327, .40)); bone('browL', B.head, W(-.154, .41, .396)); bone('browR', B.head, W(.177, .41, .39));
+bone('hatP', B.head, W(0, .5, .05)); bone('hat', B.hatP, W(0, .5, .05));
+bone('armL', B.hips, W(-.3, -.02, .18)); bone('armR', B.hips, W(.3, -.02, .18)); bone('key', B.armL, W(-.53, -.15, .43)); bone('chest', B.armR, W(.43, -.12, .38)); bone('lid', B.chest, W(.43, -.12, .22));
+
+/* ---------- сетка со скелетом ---------- */
+const pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = P[i * 3] * S; pos[i * 3 + 1] = (P[i * 3 + 1] + OY) * S; pos[i * 3 + 2] = P[i * 3 + 2] * S; }
+const geo = new T.BufferGeometry();
+geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+{ const lc = new Float32Array(n * 3), cls = new Float32Array(n); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) lc[i * 3 + k] = Math.pow(COL[i * 4 + k] / 255, 2.2); cls[i] = COL[i * 4 + 3]; }
+  geo.setAttribute('color', new T.BufferAttribute(lc, 3)); geo.setAttribute('aMat', new T.BufferAttribute(cls, 1)); }
+geo.setAttribute('skinIndex', new T.BufferAttribute(JN, 4)); geo.setAttribute('skinWeight', new T.BufferAttribute(WT, 4, true)); geo.setIndex(new T.BufferAttribute(I, 1));
+geo.computeVertexNormals();
+{ // гладкие нормали через разрезы
+  const nr = geo.attributes.normal, acc2 = new Map(), k = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]].map(v => Math.round(v * 1e3)).join(',');
+  for (let i = 0; i < n; i++) { const kk = k(i), a = acc2.get(kk) || [0, 0, 0]; a[0] += nr.getX(i); a[1] += nr.getY(i); a[2] += nr.getZ(i); acc2.set(kk, a); }
+  for (let i = 0; i < n; i++) { const a = acc2.get(k(i)), l = Math.hypot(...a) || 1; nr.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+}
+const mat = new T.MeshPhysicalMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .4, clearcoat: .55, clearcoatRoughness: .25, envMap: env, envMapIntensity: .9 });
+mat.onBeforeCompile = sh => {
+  sh.vertexShader = 'attribute float aMat;\nvarying float vMat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMat = aMat;');
+  sh.fragmentShader = 'varying float vMat;\n' + sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (vMat > .5 && vMat < 1.5) { metalnessFactor = .6; roughnessFactor = .26; } else if (vMat > 1.5 && vMat < 2.5) { roughnessFactor = .72; } else if (vMat > 2.5) { roughnessFactor = .2; }');
+};
+const skin = new T.SkinnedMesh(geo, mat); skin.castShadow = true; skin.receiveShadow = true; skin.frustumCulled = false; root.add(skin);
+root.updateMatrixWorld(true); skin.bind(new T.Skeleton(BONES.map(b => B[b])));
+document.getElementById('sub').textContent = `${(I.length / 3).toLocaleString('ru-RU')} треугольников · без ключа · свой скелет`;
+
+/* ---------- яйца из сундука ---------- */
+const eggG = new T.SphereGeometry(.16, 24, 16); eggG.scale(1, 1.3, 1);
+const eggM = new T.MeshPhysicalMaterial({ color: 0x41e3d9, roughness: .3, clearcoat: .8, envMap: env }), coinG = new T.CylinderGeometry(.09, .09, .025, 24), coinM = new T.MeshPhysicalMaterial({ color: 0xffc12e, metalness: .8, roughness: .25, envMap: env });
+const fx = [];
+function burst() { const p = new T.Vector3(); B.lid.getWorldPosition(p); for (let i = 0; i < 10; i++) { const egg = i < 4, m = new T.Mesh(egg ? eggG : coinG, egg ? eggM : coinM); m.castShadow = true; m.position.copy(p).add(new T.Vector3(0, .2, .3)); scene.add(m); const a = Math.random() * Math.PI * 2; fx.push({ m, v: new T.Vector3(Math.cos(a) * .9, 3.6 + Math.random() * 1.4, Math.sin(a) * .9 + .8), w: new T.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), life: 2.5, t: 0 }); } }
+
+/* ---------- анимации для этого скелета ---------- */
+const base = {}; Object.values(B).forEach(b => { base[b.name] = { p: b.position.clone(), r: b.rotation.clone(), s: b.scale.clone() }; });
+let t = 0, look = [0, 0], lk = [0, 0], blink = 2, spin = 0, spinV = 0, acts = [], idle = 4;
+const act = (k, dur, o = {}) => { acts = acts.filter(a => a.k !== k); acts.push(Object.assign({ k, t: 0, dur }, o)); };
+const bump = x => Math.sin(Math.min(1, Math.max(0, x)) * Math.PI), ease = x => 1 - Math.pow(1 - x, 3);
+function update(dt) {
+  t += dt; blink -= dt; idle -= dt;
+  Object.values(B).forEach(b => { const s = base[b.name]; b.position.copy(s.p); b.rotation.copy(s.r); b.scale.copy(s.s); });
+  lk[0] += (look[0] - lk[0]) * Math.min(1, dt * 4); lk[1] += (look[1] - lk[1]) * Math.min(1, dt * 4);
+  const br = Math.sin(t * 2);
+  B.body.scale.set(1 + br * .012, 1 + br * .02, 1 + br * .012); B.hips.position.y += br * .015;
+  B.neck.rotation.y = lk[0] * .4 + Math.sin(t * .5) * .05; B.neck.rotation.x = lk[1] * .15; B.neck.rotation.z = Math.sin(t * .7) * .025;
+  B.hat.rotation.z = Math.sin(t * 1.3) * .025; B.armL.rotation.x = Math.sin(t * 2 + .5) * .04; B.armR.rotation.x = Math.sin(t * 2 + 1.4) * .025;
+  for (let i = 0; i < 4; i++) B['tail' + i].rotation.y = Math.sin(t * 2.2 - i * .7) * (.08 + i * .04);
+  B.jaw.rotation.x = Math.max(0, Math.sin(t * .7)) * .04;
+  if (blink < 0) { const s = Math.max(.15, Math.abs(blink + .07) / .07); B.eyeL.scale.y = B.eyeR.scale.y = Math.min(1, s); if (blink < -.14) blink = 2 + Math.random() * 3; }
+  if (idle < 0 && !acts.length) { idle = 5 + Math.random() * 4; act(['look', 'wave', 'tail'][(Math.random() * 3) | 0], 2); }
+  acts = acts.filter(a => {
+    a.t += dt; const p = Math.min(1, a.t / a.dur), s = bump(p);
+    if (a.k === 'wave') { B.armL.rotation.z -= 1.15 * Math.min(1, s * 1.8); B.armL.rotation.x -= .35 * s; B.armL.rotation.y += Math.sin(a.t * 12) * .25 * s; B.neck.rotation.z -= .1 * s; B.jaw.rotation.x += .15 * s; }
+    if (a.k === 'jump') { B.hips.position.y += s * .55; B.armL.rotation.z -= .6 * s; B.armR.rotation.z += .35 * s; B.legL.rotation.x -= .25 * s; B.legR.rotation.x -= .25 * s; B.jaw.rotation.x += .2 * s; B.neck.rotation.x -= .15 * s; }
+    if (a.k === 'laugh') { B.hips.rotation.z = Math.sin(a.t * 26) * .04 * s; B.hips.position.y += Math.abs(Math.sin(a.t * 13)) * .05 * s; B.jaw.rotation.x += (.15 + Math.abs(Math.sin(a.t * 16)) * .12) * s; B.eyeL.scale.y = B.eyeR.scale.y = 1 - .55 * s; B.neck.rotation.x -= .18 * s; }
+    if (a.k === 'hat') { B.hat.position.y += Math.sin(Math.min(1, p / .75) * Math.PI) * .45; B.hat.rotation.y = ease(Math.min(1, p / .75)) * Math.PI * 2; B.neck.rotation.x -= .2 * s; B.jaw.rotation.x += .15 * s; }
+    if (a.k === 'tail') { for (let i = 0; i < 4; i++) B['tail' + i].rotation.y += Math.sin(a.t * 18 - i * .8) * .35 * s; B.neck.rotation.y -= .35 * s; }
+    if (a.k === 'look') { B.neck.rotation.y += Math.sin(p * Math.PI * 2) * .5; B.eyeL.scale.y *= 1 - .15 * s; }
+    if (a.k === 'chest') { const o = p < .15 ? ease(p / .15) : p > .82 ? 1 - ease((p - .82) / .18) : 1; B.lid.rotation.x = -1.5 * o; B.armR.rotation.x -= .3 * o; B.neck.rotation.y += .45 * o; B.neck.rotation.x += .12 * o; B.jaw.rotation.x += .2 * o; if (!a.fired && p > .14) { a.fired = 1; burst(); } }
+    if (a.k === 'dizzy') { B.neck.rotation.z += Math.sin(a.t * 7) * .2 * s; B.hips.rotation.z += Math.sin(a.t * 3.5) * .06 * s; B.eyeL.scale.y = B.eyeR.scale.y = 1 - .4 * s; }
+    return p < 1;
+  });
+  spin += spinV * dt; spinV *= Math.exp(-dt * 2.5); if (Math.abs(spinV) > 9 && !acts.some(a => a.k === 'dizzy')) act('dizzy', 2.4); root.rotation.y = spin;
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; f.v.y -= 8 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt; if (f.m.position.y < .12) { f.m.position.y = .12; f.v.y = Math.abs(f.v.y) * .35; f.v.x *= .6; f.v.z *= .6; } const k = f.t > f.life - .4 ? Math.max(0, (f.life - f.t) / .4) : 1; f.m.scale.setScalar(k); if (f.t > f.life) { scene.remove(f.m); fx.splice(i, 1); } }
+}
+if (/[?&]debug/.test(location.search)) window.__mz = { act, B, cam };
+
+/* ---------- ввод: тапы по участкам ---------- */
+const ray = new T.Raycaster(), hint = document.getElementById('hint'); let drag = null;
+const ndc = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }; };
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, moved: 0, last: performance.now() }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { const p = ndc(e); look = [Math.max(-1, Math.min(1, p.x * 1.2)), Math.max(-1, Math.min(1, -p.y * 1.2))];
+  if (drag) { const dx = e.clientX - drag.x, now = performance.now(); drag.x = e.clientX; drag.moved += Math.abs(dx); if (drag.moved > 8) { spin += dx * .01; spinV = dx * .01 / Math.max(.008, (now - drag.last) / 1000); } drag.last = now; } });
+cv.addEventListener('pointerup', e => {
+  const d = drag; drag = null; if (!d || d.moved > 8) return;
+  ray.setFromCamera(ndc(e), cam); const h = ray.intersectObject(skin, false)[0]; if (!h) return; hint.classList.add('off');
+  const v = h.face.a, part = PT[v * 4], x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], belly = J.extras.labels[PT[v * 4 + 1]] === 'belly';
+  if (part >= 3) act('chest', 3.2); else if (part === 1) act('hat', 1.4); else if (z < -.4) act('tail', 1.2); else if (x < -.3 && y < .05) act('wave', 1.8); else if (belly) act('laugh', 1.6); else act(Math.random() < .5 ? 'jump' : 'laugh', 1.3);
+});
+
+/* ---------- кадр ---------- */
+function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; const fit = Math.max(1, .75 / cam.aspect); cam.position.set(0, 3.2, 13.5 * fit); cam.lookAt(0, 2.05, 0); cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now();
+(function frame(now) { requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; update(dt); R.render(scene, cam); })(last);
+})().catch(e => { document.getElementById('sub').textContent = 'Не удалось загрузить модель: ' + e.message; console.error(e); });
+</script>
+</body>
+</html>

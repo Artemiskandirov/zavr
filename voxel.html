@@ -17,126 +17,219 @@
   a.back{flex:none;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.75);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);font:600 14px/1 system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(20,24,58,.08)}
   .hint{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:rgba(255,255,255,.8);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(20,24,58,.08);transition:opacity .5s}
   .hint.off{opacity:0}
-  .load{position:fixed;inset:0;display:grid;place-items:center;font:600 16px system-ui,sans-serif;color:var(--sub)}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div class="top"><div><h1>Воксельный Завр</h1><div class="sub" id="sub">Собран из кубиков</div></div><a class="back" href="index.html">← К Завру</a></div>
+<div class="top"><div><h1>Воксельный Завр</h1><div class="sub" id="sub">Собираю из кубиков…</div></div><a class="back" href="index.html">← К Завру</a></div>
 <div class="hint" id="hint">Нажми на Завра · потяни, чтобы покрутить</div>
-<div class="load" id="load">Складываю кубики…</div>
 <script src="assets/three.min.js"></script>
 <script>
-(async () => {
+(() => {
 'use strict';
-const T = THREE;
-/* ================= данные ================= */
-const meta = await (await fetch('assets/voxel/zavr.json')).json();
-const runs = new Uint16Array(await (await fetch('assets/voxel/zavr.bin')).arrayBuffer());
-const [DX, DY, DZ] = meta.dims, VS = meta.voxel, O = meta.origin, cell = (x, y, z) => x + DX * (y + DY * z);
-const LAB = new Uint8Array(DX * DY * DZ), PART = new Uint8Array(DX * DY * DZ);
-let solid = 0;
-for (let i = 0; i < runs.length; i += 6) { const [x, y, z, n, l, p] = runs.subarray(i, i + 6); const k = cell(x, y, z); LAB.fill(l, k, k + n); PART.fill(p, k, k + n); solid += n; }
-document.getElementById('sub').textContent = `${solid.toLocaleString('ru-RU')} кубиков`;
+/* Воксельный Завр: каждая деталь — отдельный законченный объект из кубиков на своём шарнире.
+ * Форма задаётся полями расстояний (SDF) в единицах сцены: ступни на y = 0, морда смотрит в +z.
+ * Кубик ставится, где поле отрицательно; все детали лежат на одной общей сетке, поэтому стыкуются ровно. */
+const T = THREE, V = .06; // размер кубика
 
-/* ================= сцена ================= */
-const cv = document.getElementById('cv');
-const R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-R.setPixelRatio(Math.min(2, devicePixelRatio)); R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
-R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .05, 50);
-scene.add(new T.HemisphereLight(0xdcefff, 0xd8b98a, .85));
-const sun = new T.DirectionalLight(0xfff2dc, 1.6); sun.position.set(2.2, 4.2, 3.2); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: .5, far: 12 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .01; scene.add(sun);
-const fill = new T.DirectionalLight(0x9cc8ff, .45); fill.position.set(-3, 1.5, -2); scene.add(fill);
+/* ---------- поля расстояний ---------- */
+const ell = (c, r) => (x, y, z) => { const px = (x - c[0]) / r[0], py = (y - c[1]) / r[1], pz = (z - c[2]) / r[2], k0 = Math.hypot(px, py, pz), k1 = Math.hypot(px / r[0], py / r[1], pz / r[2]) || 1e-9; return k0 * (k0 - 1) / k1; };
+const cap = (a, b, ra, rb) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], bb = bx * bx + by * by + bz * bz; return (x, y, z) => { const px = x - a[0], py = y - a[1], pz = z - a[2], t = Math.max(0, Math.min(1, (px * bx + py * by + pz * bz) / bb)); return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (ra + (rb - ra) * t); }; };
+const box = (c, h, r = 0) => (x, y, z) => { const qx = Math.abs(x - c[0]) - h[0] + r, qy = Math.abs(y - c[1]) - h[1] + r, qz = Math.abs(z - c[2]) - h[2] + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
+const U = (...f) => (x, y, z) => Math.min(...f.map(g => g(x, y, z)));
+// поворот поля вокруг точки c (углы Эйлера XYZ)
+const rot = (f, c, [ax, ay, az]) => { const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(ax, ay, az)).invert().elements; return (x, y, z) => { const px = x - c[0], py = y - c[1], pz = z - c[2]; return f(c[0] + m[0] * px + m[4] * py + m[8] * pz, c[1] + m[1] * px + m[5] * py + m[9] * pz, c[2] + m[2] * px + m[6] * py + m[10] * pz); }; };
+const march = (f, o, d) => { const p = [...o], l = Math.hypot(...d), s = d.map(v => v / l * .01); for (let i = 0; i < 400; i++) { if (f(...p) > 0) return p; p[0] += s[0]; p[1] += s[1]; p[2] += s[2]; } return p; };
 
-/* ================= кубики → блоки с затенением в углах ================= */
-const lin = c => Math.pow(c / 255, 2.2);
-const PAL = meta.palette.map(c => c.map(lin)), GOLD = meta.labels.indexOf('gold') + 1;
+/* ---------- палитра ---------- */
+const C = {
+  skin: [24, 78, 222], skinLo: [70, 128, 240], belly: [190, 216, 255], hat: [27, 31, 46], gold: [255, 193, 46], goldD: [214, 150, 20], red: [232, 50, 63], redD: [176, 28, 46],
+  mouth: [142, 23, 48], tongue: [255, 127, 149], white: [246, 246, 248], pupil: [20, 22, 38], wood: [160, 96, 44], woodD: [107, 58, 24], brow: [22, 58, 156], blush: [255, 143, 176], nose: [12, 26, 74]
+};
+
+/* ---------- части Завра ---------- */
+const torso = (x, y, z) => smin(ell([0, 1.2, 0], [.76, .72, .64])(x, y, z), ell([0, 1.82, 0], [.62, .52, .56])(x, y, z), .3);
+const cranium = (x, y, z) => { let d = smin(ell([0, 2.95, .02], [.9, .78, .7])(x, y, z), ell([0, 2.72, .55], [.5, .26, .5])(x, y, z), .14); d = smin(d, ell([-.46, 2.6, .3], [.36, .3, .32])(x, y, z), .12); return smin(d, ell([.46, 2.6, .3], [.36, .3, .32])(x, y, z), .12); };
+const mouthCut = (x, y, z) => Math.max(ell([0, 2.56, .55], [.55, .42, .5])(x, y, z), y - (2.56 + .1 * (x / .55) ** 2));
+const head = (x, y, z) => Math.max(cranium(x, y, z), -mouthCut(x, y, z), -socket(x, y, z)); // глазницы — под отдельные глаза
+const jawF = (x, y, z) => Math.max(ell([0, 2.3, .3], [.6, .26, .44])(x, y, z), -mouthCut(x, y, z) - .02);
+const backSpikes = [2.18, 1.86, 1.54, 1.24].map((y, i) => { const p = march(torso, [0, y, -.1], [0, 0, -1]), k = [.15, .16, .15, .13][i]; return ell([0, y + .02, p[2] - .02], [k * .8, k, k]); });
+const TP = [[0, 1.0, -.48], [0, .76, -.94], [0, .78, -1.3], [0, .98, -1.56], [0, 1.18, -1.68]], TR = [.36, .3, .22, .14, .06];
+const S = { L: [-.56, 2.0, .04], R: [.56, 2.0, .04] }, E = { L: [-.86, 1.55, .12], R: [.93, 1.56, .14] }, W = { L: [-.95, 1.2, .3], R: [1.12, 1.44, .36] };
+const eyeC = [-1, 1].map(s => { const p = march(cranium, [s * .24, 3.0, 0], [0, 0, 1]); return [p[0], p[1], p[2] - .02]; });
+const EYE_R = [.2, .22, .15], socket = (x, y, z) => Math.min(...eyeC.map(c => ell(c, [EYE_R[0] + .03, EYE_R[1] + .03, EYE_R[2] + .03])(x, y, z)));
+const browC = [-1, 1].map(s => { const p = march(cranium, [s * .25, 3.28, 0], [0, 0, 1]); return [p[0], p[1], p[2] + .03]; });
+const lipY = x => 2.56 + .1 * (x / .55) ** 2;
+const earC = march(cranium, [.3, 2.66, -.12], [1, 0, 0]);
+const sashBand = (x, y, z) => Math.max(Math.abs(torso(x, y, z) - .05) - .07, Math.abs(y - 1.09) - .23);
+const kp = march(torso, [0, 1.05, 0], [Math.sin(1.0), 0, Math.cos(1.0)]), bf = march(torso, [0, 1.09, 0], [0, 0, 1]);
+const chestC = [.98, 1.82, .44], CH = [.46, .25, .32];
+const HATP = [0, 3.24, -.06], HATR = [-.18, 0, .05];
+
+// краска частей
+const paint = {
+  torso: (x, y, z) => { if (backSpikes.some(f => f(x, y, z) < .02)) return C.gold; if (z > .2 && (x / .43) ** 2 + ((y - 1.38) / .72) ** 2 < 1) return C.belly; return C.skin; },
+  head: (x, y, z) => {
+    if (mouthCut(x, y, z) < .05 && y < lipY(x) + .04) return C.mouth;
+    if (z > .15 && Math.min(Math.hypot((x - .52) / .13, (y - 2.74) / .08), Math.hypot((x + .52) / .13, (y - 2.74) / .08)) < 1) return C.blush;
+    if (y > 2.86 && Math.min(Math.hypot((x - .1) / .06, (z - .86) / .06), Math.hypot((x + .1) / .06, (z - .86) / .06)) < 1) return C.nose;
+    return C.skin;
+  },
+  jaw: (x, y, z) => mouthCut(x, y, z) < .05 ? C.mouth : C.skin,
+  tail: (x, y, z) => y < .72 && z < -.55 ? C.skinLo : C.skin,
+  leg: (x, y, z) => C.skin
+};
+
+function hatField() { // треуголка: тулья, поля с высоким передним отворотом, кайма и череп — растр по поверхности
+  const lift = (a, t) => { const f = Math.max(0, Math.cos(a)), b = Math.max(0, -Math.cos(a)), sd = Math.abs(Math.sin(a)); return Math.pow(t, 1.35) * (Math.pow(f, 1.25) * (1.02 - .2 * Math.exp(-((a / .3) ** 2))) + .42 * sd ** 8 - .3 * b ** 1.4); };
+  const pos = (a, t) => { const f = Math.max(0, Math.cos(a)), r = .62 + .62 * t * (1 - .5 * f * t); return new T.Vector3(Math.sin(a) * r, lift(a, t), Math.cos(a) * r); };
+  const M = new T.Matrix4().compose(new T.Vector3(...HATP), new T.Quaternion().setFromEuler(new T.Euler(...HATR)), new T.Vector3(1, 1, 1));
+  const cells = new Map(), put = (p, c) => { const k = [Math.floor(p.x / V), Math.floor(p.y / V), Math.floor(p.z / V)].join(','); if (!cells.has(k) || c !== C.hat) cells.set(k, c); };
+  // череп с костями на переднем отвороте: пиксельный рисунок 9×9 в координатах (угол, высота)
+  const SK = ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.XXXXXXX.', '..XX.XX..', '...XXX...', 'X.......X', '.XX...XX.', '...XXX...'];
+  const skull = (a, t) => { const u = Math.round((a / .36 + 1) * 4), w = Math.round((1 - (t - .4) / .38) * 8); return u >= 0 && u < 9 && w >= 0 && w < 9 && SK[w][u] === 'X'; };
+  for (let i = 0; i < 900; i++) for (let j = 0; j <= 70; j++) {
+    const a = -Math.PI + i / 900 * Math.PI * 2, t = j / 70, p = pos(a, t), e = .002, n = new T.Vector3().crossVectors(pos(a + e, t).sub(pos(a - e, t)), pos(a, Math.min(1, t + e)).sub(pos(a, Math.max(0, t - e)))).normalize();
+    const c = t > .9 ? C.gold : Math.abs(a) < .36 && skull(a, t) ? C.white : C.hat;
+    for (const o of [-.5, 0, .5]) put(p.clone().addScaledVector(n, o * V).applyMatrix4(M), c);
+  }
+  const crown = ell([0, -.04, -.04], [.74, .9, .72]); // верхняя половина
+  const inv = new T.Matrix4().copy(M).invert(), q = new T.Vector3();
+  const f = (x, y, z) => { q.set(x, y, z).applyMatrix4(inv); return q.y < -.04 ? 1 : crown(q.x, q.y, q.z); };
+  return { cells, f };
+}
+
+/* ---------- кубики ---------- */
+const lin = c => c.map(v => Math.pow(v / 255, 2.2));
 const hash = (x, y, z) => { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
-const AO = [.42, .6, .8, 1];
-function mesher(solidAt, colorAt, keyAt, size, origin, dims, filter) {
-  // solidAt(x,y,z) — кубик есть; keyAt — к какой части/материалу относится (грань рисуется на границе частей)
-  const out = new Map();
-  const [nx, ny, nz] = dims;
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    if (!solidAt(x, y, z)) continue; const key = keyAt(x, y, z); if (filter && !filter(key)) continue;
-    const c = colorAt(x, y, z);
+function voxelize(f, color, b0, b1, extra) { // клетки сетки V внутри поля f → Map 'i,j,k' → цвет
+  const cells = new Map(), i0 = b0.map(v => Math.floor(v / V)), i1 = b1.map(v => Math.ceil(v / V));
+  for (let k = i0[2]; k < i1[2]; k++) for (let j = i0[1]; j < i1[1]; j++) for (let i = i0[0]; i < i1[0]; i++) { const x = (i + .5) * V, y = (j + .5) * V, z = (k + .5) * V; if (f(x, y, z) < 0) cells.set(i + ',' + j + ',' + k, color(x, y, z)); }
+  if (extra) for (const [k, c] of extra) if (!cells.has(k) || c !== C.hat) cells.set(k, c);
+  return cells;
+}
+const AO = [.5, .66, .83, 1];
+function mesh(cells, pivot, metalIf) { // грани наружу + затенение в углах; золото — отдельный металлический материал
+  const has = (i, j, k) => cells.has(i + ',' + j + ',' + k), out = [{ p: [], n: [], c: [], i: [] }, { p: [], n: [], c: [], i: [] }];
+  for (const [key, col] of cells) {
+    const [x, y, z] = key.split(',').map(Number), g = out[metalIf && metalIf(col) ? 1 : 0], cl = lin(col), j = .94 + hash(x, y, z) * .1;
     for (let a = 0; a < 3; a++) for (const s of [1, -1]) {
-      const d = [0, 0, 0]; d[a] = s; const X = x + d[0], Y = y + d[1], Z = z + d[2];
-      if (solidAt(X, Y, Z) && keyAt(X, Y, Z) === key) continue;
-      const u = (a + 1) % 3, v = (a + 2) % 3, corners = s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
-      let g = out.get(key); if (!g) out.set(key, g = { p: [], n: [], c: [], i: [] });
-      const base = g.p.length / 3, ao = [];
-      for (const [cu, cvv] of corners) {
-        const q = [x, y, z]; q[a] += s > 0 ? 1 : 0; q[u] += cu; q[v] += cvv;
-        g.p.push(origin[0] + q[0] * size, origin[1] + q[1] * size, origin[2] + q[2] * size); g.n.push(d[0], d[1], d[2]);
-        const o1 = [X, Y, Z], o2 = [X, Y, Z], o3 = [X, Y, Z]; o1[u] += cu ? 1 : -1; o2[v] += cvv ? 1 : -1; o3[u] += cu ? 1 : -1; o3[v] += cvv ? 1 : -1;
-        const s1 = solidAt(...o1) ? 1 : 0, s2 = solidAt(...o2) ? 1 : 0, s3 = solidAt(...o3) ? 1 : 0, lvl = s1 && s2 ? 0 : 3 - s1 - s2 - s3;
-        ao.push(lvl); const f = AO[lvl]; g.c.push(c[0] * f, c[1] * f, c[2] * f);
+      const d = [0, 0, 0]; d[a] = s; const X = x + d[0], Y = y + d[1], Z = z + d[2]; if (has(X, Y, Z)) continue;
+      const u = (a + 1) % 3, v = (a + 2) % 3, cr = s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]], b = g.p.length / 3, ao = [];
+      for (const [cu, cv] of cr) {
+        const q = [x, y, z]; q[a] += s > 0 ? 1 : 0; q[u] += cu; q[v] += cv;
+        g.p.push(q[0] * V - pivot[0], q[1] * V - pivot[1], q[2] * V - pivot[2]); g.n.push(...d);
+        const o1 = [X, Y, Z], o2 = [X, Y, Z], o3 = [X, Y, Z]; o1[u] += cu ? 1 : -1; o2[v] += cv ? 1 : -1; o3[u] += cu ? 1 : -1; o3[v] += cv ? 1 : -1;
+        const s1 = +has(...o1), s2 = +has(...o2), s3 = +has(...o3), lvl = s1 && s2 ? 0 : 3 - s1 - s2 - s3; ao.push(lvl);
+        const f = AO[lvl] * j; g.c.push(cl[0] * f, cl[1] * f, cl[2] * f);
       }
-      if (ao[0] + ao[2] >= ao[1] + ao[3]) g.i.push(base, base + 1, base + 2, base, base + 2, base + 3); else g.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+      if (ao[0] + ao[2] >= ao[1] + ao[3]) g.i.push(b, b + 1, b + 2, b, b + 2, b + 3); else g.i.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
     }
   }
-  return out;
-}
-const toGeo = (g, pivot) => {
-  const geo = new T.BufferGeometry(), p = new Float32Array(g.p);
-  if (pivot) for (let i = 0; i < p.length; i += 3) { p[i] -= pivot[0]; p[i + 1] -= pivot[1]; p[i + 2] -= pivot[2]; }
-  geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
-  geo.setIndex(g.i.length > 65535 ? new T.Uint32BufferAttribute(g.i, 1) : new T.Uint16BufferAttribute(g.i, 1)); geo.computeBoundingSphere(); return geo;
-};
-const matMatte = new T.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: 0 });
-const matGold = new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .65 });
-
-/* Завр: части на шарнирах */
-const PARTS = meta.parts, groups = {}, root = new T.Group(); scene.add(root);
-PARTS.forEach((p, i) => { const g = new T.Group(); g.name = p.name; groups[p.name] = g; g.userData.pivot = p.pivot; });
-PARTS.forEach(p => { const g = groups[p.name], par = p.parent ? groups[p.parent] : root, pp = p.parent ? PARTS.find(q => q.name === p.parent).pivot : [0, 0, 0]; g.position.set(p.pivot[0] - pp[0], p.pivot[1] - pp[1], p.pivot[2] - pp[2]); par.add(g); });
-const inGrid = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < DX && y < DY && z < DZ;
-const sol = (x, y, z) => inGrid(x, y, z) && LAB[cell(x, y, z)] > 0;
-const key = (x, y, z) => { const k = cell(x, y, z); return PART[k] * 2 + (LAB[k] === GOLD ? 1 : 0); };
-const col = (x, y, z) => { const c = PAL[LAB[cell(x, y, z)] - 1], j = .93 + hash(x, y, z) * .12; return [c[0] * j, c[1] * j, c[2] * j]; };
-const pickable = [];
-for (const [k, g] of mesher(sol, col, key, VS, O, [DX, DY, DZ])) {
-  const pi = k >> 1, part = PARTS[pi], m = new T.Mesh(toGeo(g, part.pivot), k & 1 ? matGold : matMatte);
-  m.castShadow = m.receiveShadow = true; m.userData.part = part.name; groups[part.name].add(m); pickable.push(m);
+  return out.map(g => { if (!g.p.length) return null; const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(g.p, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(g.c, 3)); geo.setIndex(g.i); geo.computeBoundingSphere(); return geo; });
 }
 
-/* остров из кубиков */
+/* ---------- сцена ---------- */
+const cv = document.getElementById('cv'), R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+R.setPixelRatio(Math.min(2, devicePixelRatio)); R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .1, 100);
+scene.add(new T.HemisphereLight(0xdcefff, 0xd8b98a, .85));
+const sun = new T.DirectionalLight(0xfff2dc, 1.6); sun.position.set(4.5, 9, 6.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: 1, far: 25 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = .03; scene.add(sun);
+const fill = new T.DirectionalLight(0x9cc8ff, .45); fill.position.set(-6, 3, -4); scene.add(fill);
+const matte = new T.MeshStandardMaterial({ vertexColors: true, roughness: .78 }), metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: .3, metalness: .65 });
+const isGold = c => c === C.gold || c === C.goldD;
+
+const root = new T.Group(); scene.add(root);
+const G = {}, pickable = []; let total = 0;
+function part(name, parent, pivot, cells, tag) {
+  const g = new T.Group(); g.name = name; g.userData.pivot = pivot; G[name] = g;
+  const pp = parent ? G[parent].userData.pivot : [0, 0, 0]; g.position.set(pivot[0] - pp[0], pivot[1] - pp[1], pivot[2] - pp[2]); (parent ? G[parent] : root).add(g);
+  if (cells) { total += cells.size; mesh(cells, pivot, isGold).forEach((geo, i) => { if (!geo) return; const m = new T.Mesh(geo, i ? metal : matte); m.castShadow = m.receiveShadow = true; m.userData.part = tag || name; g.add(m); pickable.push(m); }); }
+  return g;
+}
+const vz = (f, col, b0, b1, extra) => voxelize(f, typeof col === 'function' ? col : () => col, b0, b1, extra);
+
+// туловище с гребнями, пояс, пряжка, узел
+part('body', null, [0, 1.3, 0], vz(U(torso, ...backSpikes), paint.torso, [-.9, .4, -.9], [.9, 2.45, .8]));
+part('sash', 'body', [0, 1.09, 0], vz(sashBand, C.red, [-.95, .8, -.85], [.95, 1.4, .85]));
+part('buckle', 'sash', [bf[0], 1.09, bf[2]], vz((x, y, z) => Math.max(box([0, 1.09, bf[2] + .07], [.3, .16, .05])(x, y, z), -box([0, 1.09, bf[2] + .07], [.17, .07, .1])(x, y, z)), C.gold, [-.4, .85, bf[2] - .1], [.4, 1.35, bf[2] + .2]));
+part('knot', 'sash', [kp[0], 1.05, kp[2]], vz(U(ell([kp[0] + .02, 1.05, kp[2] + .02], [.16, .14, .12]), cap([kp[0], 1.0, kp[2] + .03], [kp[0] - .06, .66, kp[2] + .06], .09, .08), cap([kp[0] + .04, 1.0, kp[2] + .02], [kp[0] + .14, .7, kp[2] + .02], .09, .08)),
+  (x, y) => y < .76 ? C.gold : C.red, [kp[0] - .3, .55, kp[2] - .3], [kp[0] + .35, 1.25, kp[2] + .3]));
+// голова, челюсть, язык, зубы, глаза, зрачки, брови, серьга
+part('head', 'body', [0, 2.2, .02], vz(head, paint.head, [-1.0, 2.1, -.75], [1.0, 3.8, 1.15]));
+part('jaw', 'head', [0, 2.5, .08], vz(jawF, paint.jaw, [-.7, 1.95, -.2], [.7, 2.6, .8]));
+part('tongue', 'jaw', [0, 2.3, .55], vz(ell([0, 2.24, .55], [.3, .08, .24]), C.tongue, [-.35, 2.1, .25], [.35, 2.4, .85]));
+[[-.28, C.white], [.3, C.gold]].forEach(([x, c], i) => { const zf = march(cranium, [x, lipY(x) + .02, .2], [0, 0, 1])[2] - .05; part('tooth' + i, 'head', [x, lipY(x), zf], vz(cap([x, lipY(x) + .02, zf], [x, lipY(x) - .14, zf + .02], .065, .03), c, [x - .12, lipY(x) - .25, zf - .12], [x + .12, lipY(x) + .1, zf + .12])); });
+eyeC.forEach((c, k) => {
+  const n = k ? 'eyeR' : 'eyeL';
+  part(n, 'head', c, vz(ell(c, EYE_R), C.white, [c[0] - .25, c[1] - .3, c[2] - .2], [c[0] + .25, c[1] + .3, c[2] + .25]));
+  const pc = [c[0] - (k ? .03 : -.03), c[1] - .02, c[2] + .11];
+  part(n + 'Pupil', n, pc, vz(ell(pc, [.11, .13, .08]), C.pupil, [pc[0] - .15, pc[1] - .15, pc[2] - .1], [pc[0] + .15, pc[1] + .15, pc[2] + .12]));
+  part(n + 'Glint', n + 'Pupil', [pc[0] + .04, pc[1] + .05, pc[2] + .06], vz(box([pc[0] + .045, pc[1] + .06, pc[2] + .07], [.025, .025, .02]), C.white, [pc[0] - .05, pc[1] - .05, pc[2] - .05], [pc[0] + .12, pc[1] + .14, pc[2] + .14]));
+});
+browC.forEach((c, k) => { const s = k ? 1 : -1; part(k ? 'browR' : 'browL', 'head', c, vz(rot(cap([c[0] - .14, c[1], c[2]], [c[0] + .14, c[1], c[2]], .055, .055), c, [0, 0, s * .38]), C.brow, [c[0] - .25, c[1] - .2, c[2] - .12], [c[0] + .25, c[1] + .2, c[2] + .12])); });
+part('earring', 'head', earC, vz(rot((x, y, z) => Math.hypot(Math.hypot(x - earC[0], y - (earC[1] - .14)) - .14, z - earC[2]) - .05, earC, [0, Math.PI / 2 - .2, 0]), C.gold, [earC[0] - .25, earC[1] - .4, earC[2] - .25], [earC[0] + .25, earC[1] + .1, earC[2] + .25]));
+// руки: целые, заходят в туловище — при подъёме ничего не открывается
+for (const sd of ['L', 'R']) part('arm' + sd, 'body', S[sd], vz(U(cap(S[sd], E[sd], .24, .21), cap(E[sd], W[sd], .2, .2), ell(W[sd], [.24, .23, .24])), C.skin,
+  [Math.min(S[sd][0], W[sd][0]) - .35, 1.0, -.35], [Math.max(S[sd][0], W[sd][0]) + .35, 2.35, .75]), 'arm');
+// ноги с когтями
+for (const [sd, s] of [['L', -1], ['R', 1]]) {
+  const claws = [-1, 0, 1].map(c => { const p = march(ell([s * .52, .17, .2], [.33, .18, .42]), [s * .52 + c * .13, .1, .2], [0, 0, 1]); return ell([p[0], .09, p[2] - .01], [.07, .07, .08]); });
+  part('leg' + sd, 'body', [s * .5, .82, 0], vz(U(cap([s * .5, .9, 0], [s * .52, .3, .04], .3, .28), ell([s * .52, .17, .2], [.33, .18, .42]), ...claws),
+    (x, y, z) => claws.some(f => f(x, y, z) < .02) ? C.white : C.skin, [s * .5 - .45, -.02, -.4], [s * .5 + .45, 1.3, .75]), 'leg');
+}
+// хвост: четыре сегмента с золотыми шишками
+for (let i = 0; i < 4; i++) {
+  const a = TP[i], b = TP[i + 1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], seg = cap(a, b, TR[i], TR[i + 1]);
+  const top = march(seg, [m[0], m[1], m[2]], [0, 1, -.3]), k = [.16, .13, .1, .07][i], spk = ell([top[0], top[1] - .01, top[2]], [k * .8, k, k]);
+  part('tail' + i, i ? 'tail' + (i - 1) : 'body', a, vz(U(seg, spk), (x, y, z) => spk(x, y, z) < .02 ? C.gold : paint.tail(x, y, z), [-.5, .3, Math.min(a[2], b[2]) - .5], [.5, 1.5, Math.max(a[2], b[2]) + .5]), 'tail');
+}
+// сундук на правой ладони и крышка
 {
-  const S2 = VS * 2, RAD = 46, H2 = 9, dims = [RAD * 2 + 1, H2, RAD * 2 + 1], top = (i, j) => { const r = Math.hypot(i - RAD, j - RAD) / RAD; if (r > 1) return -1; return Math.max(1, Math.round(H2 - 1 - r * r * 4 + (hash(i, 7, j) - .5) * 1.4)); };
-  const SAND = [[240, 214, 160], [232, 203, 146], [246, 224, 176]].map(c => c.map(lin)), WET = [214, 184, 132].map(lin), GRASS = [126, 196, 92].map(lin);
-  const tops = []; for (let j = 0; j < dims[2]; j++) for (let i = 0; i < dims[0]; i++) tops.push(top(i, j));
-  const isl = mesher((x, y, z) => x >= 0 && z >= 0 && x < dims[0] && z < dims[2] && y >= 0 && y < tops[x + dims[0] * z],
-    (x, y, z) => { const t = tops[x + dims[0] * z], r = Math.hypot(x - RAD, z - RAD) / RAD; const c = y < t - 1 ? WET : r > .82 && hash(x, 3, z) < .5 ? GRASS : SAND[(hash(x, y, z) * 3) | 0]; const j = .95 + hash(x, y + 9, z) * .08; return [c[0] * j, c[1] * j, c[2] * j]; },
-    () => 0, S2, [-RAD * S2 - S2 / 2, O[1] - H2 * S2 + VS * 1.5, -RAD * S2 - S2 / 2], dims);
-  const m = new T.Mesh(toGeo(isl.get(0)), matMatte); m.receiveShadow = true; scene.add(m);
-  // монетки на песке
-  const coinG = new T.BoxGeometry(VS * 4, VS * 1.2, VS * 4), coinM = new T.MeshStandardMaterial({ color: 0xffbf2a, roughness: .3, metalness: .7 });
-  [[-.62, .38], [-.5, .58], [.66, .5], [.48, -.6], [-.7, -.3]].forEach(([x, z], i) => { const c = new T.Mesh(coinG, coinM); c.position.set(x, O[1] + VS * 2.2, z); c.rotation.y = i; c.castShadow = true; scene.add(c); });
+  const cb = box(chestC, CH, .04), lidC = [chestC[0], chestC[1] + CH[1], chestC[2]];
+  const bands = (x, y, z) => Math.abs(Math.abs(x - chestC[0]) - CH[0] * .72) < .06 || Math.abs(y - chestC[1]) > CH[1] - .06;
+  part('chest', 'armR', chestC, vz(rot(U(cb, box([chestC[0], chestC[1] + .03, chestC[2] + CH[2]], [.1, .12, .04])), chestC, [0, -.15, 0]),
+    (x, y, z) => { if (z > chestC[2] + CH[2] - .02 && Math.abs(x - chestC[0]) < .1 && Math.abs(y - chestC[1] - .03) < .12) return Math.abs(x - chestC[0]) < .03 && Math.abs(y - chestC[1]) < .06 ? C.pupil : C.gold; return bands(x, y, z) ? C.gold : (hash(Math.floor(y / V), 1, 1) < .25 ? C.woodD : C.wood); },
+    [chestC[0] - .6, chestC[1] - .4, chestC[2] - .5], [chestC[0] + .6, chestC[1] + .4, chestC[2] + .55]), 'chest');
+  const hinge = [lidC[0], lidC[1], chestC[2] - CH[2]];
+  part('lid', 'chest', hinge, vz(rot((x, y, z) => Math.max(Math.hypot(y - lidC[1], z - lidC[2]) - CH[2] * .95, Math.abs(x - lidC[0]) - CH[0], lidC[1] - y), chestC, [0, -.15, 0]),
+    (x, y, z) => Math.abs(Math.abs(x - chestC[0]) - CH[0] * .72) < .06 ? C.gold : C.wood, [lidC[0] - .6, lidC[1] - .05, lidC[2] - .5], [lidC[0] + .6, lidC[1] + .4, lidC[2] + .5]), 'chest');
+}
+// треуголка и перо
+{
+  const hf = hatField();
+  part('hat', 'head', HATP, vz(hf.f, C.hat, [-1.0, 3.0, -.95], [1.0, 4.35, .95], hf.cells), 'hat');
+  const fb = [-.5, 3.62, -.28], tip = [-1.45, 4.6, -.85], mid = [-1.1, 4.05, -.5];
+  const plume = (x, y, z) => smin(cap(fb, mid, .12, .22)(x, y, z), cap(mid, tip, .22, .04)(x, y, z), .1);
+  const flat = (x, y, z) => { const n = [-.6, -.2, .77], d = (x - mid[0]) * n[0] + (y - mid[1]) * n[1] + (z - mid[2]) * n[2]; return Math.max(plume(x, y, z), Math.abs(d) - .07); };
+  part('feather', 'hat', fb, vz(flat, (x, y, z) => hash(Math.floor(x / V), Math.floor(y / V), 3) < .3 ? C.redD : C.red, [-1.75, 3.4, -1.15], [-.25, 4.8, -.05]), 'hat');
 }
 
-/* яйца и монеты из сундука */
-function voxelEgg() {
-  const r = [5, 7, 5], g = { p: [], n: [], c: [], i: [] }, TQ = [65, 227, 217].map(lin), SP = [170, 248, 240].map(lin);
-  const inside = (x, y, z) => { const yy = (y - 7) / (y > 7 ? 7.5 : 6.5); return ((x - 5) / 5) ** 2 + yy ** 2 + ((z - 5) / 5) ** 2 <= 1; };
-  const m = mesher(inside, (x, y, z) => hash(x, y, z) < .18 ? SP : TQ, () => 0, VS, [-5.5 * VS, -7 * VS, -5.5 * VS], [11, 15, 11]);
-  return toGeo(m.get(0));
+/* ---------- остров ---------- */
+{
+  const S2 = V, RAD = 34, H2 = 6, cells = new Map(), SAND = [[240, 214, 160], [232, 203, 146], [246, 224, 176]], GR = [126, 196, 92];
+  for (let k = -RAD; k <= RAD; k++) for (let i = -RAD; i <= RAD; i++) { const r = Math.hypot(i, k) / RAD; if (r > 1) continue; const h = Math.max(1, Math.round(H2 - r * r * 3.5 + (hash(i, 7, k) - .5) * 1.2));
+    for (let j = 0; j < h; j++) cells.set(i + ',' + (j - H2) + ',' + k, j < h - 1 ? [214, 184, 132] : r > .84 && hash(i, 3, k) < .5 ? GR : SAND[(hash(i, j, k) * 3) | 0]); }
+  mesh(cells, [0, 0, 0]).forEach(geo => { if (geo) { const m = new T.Mesh(geo, matte); m.receiveShadow = true; scene.add(m); } });
 }
-const EGG = voxelEgg(), COIN = new T.BoxGeometry(VS * 4, VS * 1.2, VS * 4);
-const fx = [];
+document.getElementById('sub').textContent = `${total.toLocaleString('ru-RU')} кубиков · ${Object.keys(G).length} отдельных деталей`;
+
+/* ---------- яйца и монеты из сундука ---------- */
+const EGG = mesh(vz(ell([0, 0, 0], [.13, .18, .13]), (x, y, z) => hash(Math.floor(x / V) + 9, Math.floor(y / V), Math.floor(z / V)) < .2 ? [170, 248, 240] : [65, 227, 217], [-.2, -.25, -.2], [.2, .25, .2]), [0, 0, 0])[0];
+const COIN = new T.BoxGeometry(V * 2, V * .7, V * 2), coinM = new T.MeshStandardMaterial({ color: 0xffbf2a, roughness: .3, metalness: .7 }), fx = [];
 function burst() {
-  const lid = groups.lid, p = new T.Vector3(); lid.getWorldPosition(p);
-  for (let i = 0; i < 9; i++) {
-    const egg = i < 4, m = new T.Mesh(egg ? EGG : COIN, egg ? matMatte : matGold); m.castShadow = true; m.position.copy(p).add(new T.Vector3(0, .06, .05)); scene.add(m);
-    const a = Math.random() * Math.PI * 2, sp = egg ? .9 : 1.3;
-    fx.push({ m, v: new T.Vector3(Math.cos(a) * .35 * sp, 1.6 + Math.random() * .7, Math.sin(a) * .35 * sp + .3), w: new T.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), life: 2.2 + Math.random() * .6, t: 0 });
+  const p = new T.Vector3(); G.lid.getWorldPosition(p);
+  for (let i = 0; i < 10; i++) {
+    const egg = i < 4, m = new T.Mesh(egg ? EGG : COIN, egg ? matte : coinM); m.castShadow = true; m.position.copy(p).add(new T.Vector3(0, .15, .3)); scene.add(m);
+    const a = Math.random() * Math.PI * 2; fx.push({ m, v: new T.Vector3(Math.cos(a) * .9, 3.4 + Math.random() * 1.4, Math.sin(a) * .9 + .7), w: new T.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), life: 2.4 + Math.random() * .6, t: 0 });
   }
 }
 
-/* ================= анимация (своя, новая) ================= */
-const G = groups, base = {}; Object.values(G).forEach(g => { base[g.name] = { p: g.position.clone(), r: g.rotation.clone() }; });
+/* ---------- анимация ---------- */
+const base = {}; Object.values(G).forEach(g => { base[g.name] = { p: g.position.clone(), r: g.rotation.clone() }; });
 let t = 0, look = [0, 0], lookS = [0, 0], blink = 2.5, spinY = 0, spinV = 0, acts = [];
 const act = (k, dur, o = {}) => { acts = acts.filter(a => a.k !== k); acts.push(Object.assign({ k, t: 0, dur }, o)); };
 const ease = x => 1 - Math.pow(1 - x, 3), bump = x => Math.sin(Math.min(1, Math.max(0, x)) * Math.PI);
@@ -144,66 +237,55 @@ function update(dt) {
   t += dt; blink -= dt;
   Object.values(G).forEach(g => { const b = base[g.name]; g.position.copy(b.p); g.rotation.copy(b.r); g.scale.set(1, 1, 1); });
   lookS[0] += (look[0] - lookS[0]) * Math.min(1, dt * 5); lookS[1] += (look[1] - lookS[1]) * Math.min(1, dt * 5);
-  // покой: дыхание, взгляд, хвост, руки
   const br = Math.sin(t * 2.1);
-  G.body.scale.set(1 + br * .008, 1 + br * .014, 1 + br * .008); G.body.position.y += br * .004;
-  G.head.rotation.y = lookS[0] * .5 + Math.sin(t * .6) * .06; G.head.rotation.x = lookS[1] * .22 + Math.sin(t * .9) * .025; G.head.rotation.z = Math.sin(t * .7) * .03;
-  G.hat.rotation.z = -G.head.rotation.z * .6 + Math.sin(t * 1.3) * .02; G.hat.rotation.x = Math.sin(t * 1.1 + 1) * .03;
-  for (let i = 0; i < 4; i++) { const tg = G['tail' + i]; tg.rotation.y = Math.sin(t * 2.4 - i * .7) * (.12 + i * .05); tg.rotation.x = Math.sin(t * 1.7 - i * .5) * .04; }
-  G.armL.rotation.x = Math.sin(t * 2.1 + .5) * .04; G.armR.rotation.x = Math.sin(t * 2.1 + 1.3) * .03; G.jaw.rotation.x = .02 + Math.max(0, Math.sin(t * .8)) * .03;
-  if (blink < 0) { const s = Math.max(.08, Math.abs(blink + .07) / .07); G.eyeL.scale.y = G.eyeR.scale.y = Math.min(1, s); if (blink < -.14) blink = 2 + Math.random() * 3.5; }
-  // реакции
+  G.body.scale.set(1 + br * .01, 1 + br * .016, 1 + br * .01); G.body.position.y += br * .01;
+  G.head.rotation.y = lookS[0] * .45 + Math.sin(t * .6) * .05; G.head.rotation.x = lookS[1] * .18 + Math.sin(t * .9) * .02; G.head.rotation.z = Math.sin(t * .7) * .03;
+  G.eyeLPupil.position.x += lookS[0] * .05; G.eyeRPupil.position.x += lookS[0] * .05; G.eyeLPupil.position.y -= lookS[1] * .04; G.eyeRPupil.position.y -= lookS[1] * .04;
+  G.hat.rotation.z = -G.head.rotation.z * .6 + Math.sin(t * 1.3) * .02; G.feather.rotation.z = Math.sin(t * 2.3) * .06;
+  for (let i = 0; i < 4; i++) G['tail' + i].rotation.y = Math.sin(t * 2.4 - i * .7) * (.1 + i * .05);
+  G.armL.rotation.x = Math.sin(t * 2.1 + .5) * .05; G.armR.rotation.x = Math.sin(t * 2.1 + 1.3) * .03; G.jaw.rotation.x = .02 + Math.max(0, Math.sin(t * .8)) * .04;
+  G.knot.rotation.z = Math.sin(t * 1.9) * .05;
+  if (blink < 0) { const s = Math.max(.1, Math.abs(blink + .07) / .07); G.eyeL.scale.y = G.eyeR.scale.y = Math.min(1, s); if (blink < -.14) blink = 2 + Math.random() * 3.5; }
   acts = acts.filter(a => {
     a.t += dt; const p = Math.min(1, a.t / a.dur), s = bump(p);
-    if (a.k === 'jump') { G.body.position.y += s * .32; const sq = p < .12 ? 1 - p / .12 * .12 : p > .88 ? 1 - (1 - (1 - p) / .12) * .12 : 1; G.body.scale.y *= sq; G.armL.rotation.z -= s * .9; G.armR.rotation.z += s * .9; G.jaw.rotation.x += s * .25; }
-    if (a.k === 'laugh') { G.body.rotation.z = Math.sin(a.t * 28) * .045 * s; G.body.position.y += Math.abs(Math.sin(a.t * 14)) * .03 * s; G.jaw.rotation.x += (.18 + Math.abs(Math.sin(a.t * 18)) * .14) * s; G.eyeL.scale.y = G.eyeR.scale.y = 1 - .6 * s; G.head.rotation.x -= .18 * s; G.armL.rotation.x -= .5 * s; }
-    if (a.k === 'hat') { const h = p < .7 ? Math.sin(p / .7 * Math.PI) : 0, land = p >= .7 ? Math.sin((p - .7) / .3 * Math.PI * 2) * (1 - p) * .2 : 0; G.hat.position.y += h * .55; G.hat.rotation.y = ease(Math.min(1, p / .7)) * Math.PI * 2; G.hat.scale.y = 1 + land; G.head.rotation.x -= .25 * bump(p * 1.3); G.jaw.rotation.x += .15 * s; }
-    if (a.k === 'tail') { for (let i = 0; i < 4; i++) G['tail' + i].rotation.y += Math.sin(a.t * 22 - i * .8) * .45 * s; G.body.position.y += bump(p * 2) * .1; G.head.rotation.y -= .4 * s; }
-    if (a.k === 'wave') { const arm = G[a.side]; const sg = a.side === 'armL' ? -1 : 1; arm.rotation.z += sg * 1.6 * Math.min(1, s * 2); arm.rotation.x += Math.sin(a.t * 14) * .25 * s; G.head.rotation.z += sg * .12 * s; }
-    if (a.k === 'chest') { const o = p < .15 ? ease(p / .15) : p > .82 ? 1 - ease((p - .82) / .18) : 1; G.lid.rotation.x = -1.55 * o; G.armR.rotation.x -= .35 * o; G.head.rotation.y += .45 * o; G.head.rotation.x += .15 * o; G.jaw.rotation.x += .2 * o; if (!a.fired && p > .14) { a.fired = 1; burst(); } }
+    if (a.k === 'jump') { G.body.position.y += s * .6; G.armL.rotation.z -= s * 1.4; G.armR.rotation.z += s * .9; G.jaw.rotation.x += s * .3; G.legL.rotation.x -= s * .3; G.legR.rotation.x += s * .2; }
+    if (a.k === 'laugh') { G.body.rotation.z = Math.sin(a.t * 28) * .05 * s; G.body.position.y += Math.abs(Math.sin(a.t * 14)) * .05 * s; G.jaw.rotation.x += (.25 + Math.abs(Math.sin(a.t * 18)) * .18) * s; G.eyeL.scale.y = G.eyeR.scale.y = 1 - .6 * s; G.head.rotation.x -= .2 * s; G.armL.rotation.x -= .7 * s; G.browL.position.y += .05 * s; G.browR.position.y += .05 * s; }
+    if (a.k === 'hat') { const h = p < .7 ? Math.sin(p / .7 * Math.PI) : 0, land = p >= .7 ? Math.sin((p - .7) / .3 * Math.PI * 2) * (1 - p) * .25 : 0; G.hat.position.y += h * 1.1; G.hat.rotation.y = ease(Math.min(1, p / .7)) * Math.PI * 2; G.hat.scale.y = 1 + land; G.head.rotation.x -= .25 * bump(p * 1.3); G.jaw.rotation.x += .2 * s; }
+    if (a.k === 'tail') { for (let i = 0; i < 4; i++) G['tail' + i].rotation.y += Math.sin(a.t * 22 - i * .8) * .5 * s; G.body.position.y += bump(p * 2) * .2; G.head.rotation.y -= .4 * s; }
+    if (a.k === 'wave') { G.armL.rotation.z -= 2.2 * Math.min(1, s * 2); G.armL.rotation.x += Math.sin(a.t * 14) * .3 * s - .3 * s; G.head.rotation.z -= .12 * s; G.jaw.rotation.x += .2 * s; }
+    if (a.k === 'chest') { const o = p < .15 ? ease(p / .15) : p > .82 ? 1 - ease((p - .82) / .18) : 1; G.lid.rotation.x = -1.6 * o; G.armR.rotation.x -= .4 * o; G.head.rotation.y += .5 * o; G.head.rotation.x += .15 * o; G.jaw.rotation.x += .25 * o; if (!a.fired && p > .14) { a.fired = 1; burst(); } }
     if (a.k === 'dizzy') { G.head.rotation.z += Math.sin(a.t * 7) * .25 * s; G.body.rotation.z += Math.sin(a.t * 3.5) * .08 * s; G.eyeL.scale.y = G.eyeR.scale.y = 1 - .5 * s; }
     return p < 1;
   });
-  // поворот пальцем с инерцией
   spinY += spinV * dt; spinV *= Math.exp(-dt * 2.5); if (Math.abs(spinV) > 9 && !acts.some(a => a.k === 'dizzy')) act('dizzy', 2.4);
   root.rotation.y = spinY;
-  // яйца и монеты
-  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; f.v.y -= 4.2 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt;
-    const floor = O[1] + VS * 4; if (f.m.position.y < floor) { f.m.position.y = floor; f.v.y = Math.abs(f.v.y) * .35; f.v.x *= .6; f.v.z *= .6; f.w.multiplyScalar(.5); }
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; f.v.y -= 8 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt;
+    if (f.m.position.y < .1) { f.m.position.y = .1; f.v.y = Math.abs(f.v.y) * .35; f.v.x *= .6; f.v.z *= .6; f.w.multiplyScalar(.5); }
     const k = f.t > f.life - .4 ? Math.max(0, (f.life - f.t) / .4) : 1; f.m.scale.setScalar(k); if (f.t > f.life) { scene.remove(f.m); fx.splice(i, 1); } }
 }
 
-/* ================= ввод ================= */
-const ray = new T.Raycaster(), hint = document.getElementById('hint');
-let drag = null;
+if (/[?&]debug/.test(location.search)) window.__vox = { act, G }; // для проверки поз
+
+/* ---------- ввод ---------- */
+const ray = new T.Raycaster(), hint = document.getElementById('hint'); let drag = null;
 const ndc = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }; };
 cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, moved: 0, last: performance.now() }; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => {
-  const p = ndc(e); look = [Math.max(-1, Math.min(1, p.x * 1.2)), Math.max(-1, Math.min(1, -p.y * 1.2))];
-  if (drag) { const dx = e.clientX - drag.x, now = performance.now(); drag.x = e.clientX; drag.moved += Math.abs(dx); if (drag.moved > 8) { spinY += dx * .01; spinV = dx * .01 / Math.max(.008, (now - drag.last) / 1000); } drag.last = now; }
-});
+cv.addEventListener('pointermove', e => { const p = ndc(e); look = [Math.max(-1, Math.min(1, p.x * 1.2)), Math.max(-1, Math.min(1, -p.y * 1.2))];
+  if (drag) { const dx = e.clientX - drag.x, now = performance.now(); drag.x = e.clientX; drag.moved += Math.abs(dx); if (drag.moved > 8) { spinY += dx * .01; spinV = dx * .01 / Math.max(.008, (now - drag.last) / 1000); } drag.last = now; } });
 cv.addEventListener('pointerup', e => {
   const d = drag; drag = null; if (!d || d.moved > 8) return;
   ray.setFromCamera(ndc(e), cam); const h = ray.intersectObjects(pickable, false)[0]; if (!h) return; hint.classList.add('off');
-  const part = h.object.userData.part, pt = h.point.clone(); root.worldToLocal(pt);
-  if (part === 'chest' || part === 'lid') act('chest', 3.2);
-  else if (part === 'hat') act('hat', 1.4);
-  else if (part.startsWith('tail')) act('tail', 1.1);
-  else if (part === 'armL' || part === 'armR') act('wave', 1.6, { side: part });
-  else if (part === 'body' && pt.z > .25 && pt.y > -.62 && pt.y < .02) act('laugh', 1.5);
-  else act(Math.random() < .5 ? 'jump' : 'laugh', Math.random() < .5 ? 1 : 1.5);
+  const tag = h.object.userData.part, pt = h.point.clone(); root.worldToLocal(pt);
+  if (tag === 'chest') act('chest', 3.2); else if (tag === 'hat') act('hat', 1.4); else if (tag === 'tail') act('tail', 1.1); else if (tag === 'arm') act('wave', 1.6);
+  else if (tag === 'body' && pt.z > .3 && pt.y < 2.1) act('laugh', 1.5); else act(Math.random() < .5 ? 'jump' : 'laugh', Math.random() < .5 ? 1 : 1.5);
 });
 
-/* ================= кадр ================= */
-function resize() {
-  const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h;
-  const fit = Math.max(1, .75 / cam.aspect); cam.position.set(0, .3, 5.4 * fit); cam.lookAt(0, -.08, 0); cam.updateProjectionMatrix();
-}
+/* ---------- кадр ---------- */
+function resize() { const w = cv.clientWidth, h = cv.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; const fit = Math.max(1, .75 / cam.aspect); cam.position.set(0, 3.0, 13 * fit); cam.lookAt(0, 2.0, 0); cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-document.getElementById('load').remove();
 let last = performance.now();
 (function frame(now) { requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; update(dt); R.render(scene, cam); })(last);
-})().catch(e => { document.getElementById('load').textContent = 'Не удалось загрузить кубики: ' + e.message; console.error(e); });
+})();
 </script>
 </body>
 </html>
