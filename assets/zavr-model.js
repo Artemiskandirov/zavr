@@ -572,5 +572,7 @@ vec3 zavrPaint(vec3 p){
     return { root: par, body: pbd, head: phd, wings };
   }
 
-  root.ZavrModel = { PAL, createKit, buildZavr, buildParrot };
+  root.ZavrModel = { PAL, createKit, buildZavr, buildParrot,
+    // инструменты лепки для других версий модели (zavr-model-v3.js)
+    _lib: { sd, smin, surfaceNets, softKit, textures, addTreasure, spikeGeo, toothGeo, smoothLathe, canvasTex } };
 })(typeof window !== 'undefined' ? window : globalThis);

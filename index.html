@@ -299,7 +299,7 @@ h1,h2,h3,h4,p{margin:0}
 
     <!-- ======== Dragon Education: daily learning ======== -->
     <div class="content">
-      <div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый 3D</button><button type="button" data-model="new">Новый 3D</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div>
+      <div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый</button><button type="button" data-model="new">Лепка 1</button><button type="button" data-model="v3">Лепка 2</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div>
       <h2 class="sec">Специальные задания</h2>
       <div class="special">
         <img class="bn" src="assets/banner.svg" alt="Dragon Education — приключения начинаются с любопытства">
@@ -335,20 +335,21 @@ h1,h2,h3,h4,p{margin:0}
   <div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
   <div class="snack" id="snack"><img class="egg-i" src="assets/egg.svg" alt=""><span id="snackT"></span></div>
 </div>
-<div class="side-note"><b>Dragon Education</b>Учебные приключения с Завром: решай задания, открывай награды и побеждай в поединках.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol><div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый 3D</button><button type="button" data-model="new">Новый 3D</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div></div>
+<div class="side-note"><b>Dragon Education</b>Учебные приключения с Завром: решай задания, открывай награды и побеждай в поединках.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol><div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый</button><button type="button" data-model="new">Лепка 1</button><button type="button" data-model="v3">Лепка 2</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div></div>
 </div>
 
 <script>window.VOICE=null;</script>
 <script src="assets/three.min.js"></script>
 <script src="assets/zavr-model.js"></script>
 <script src="assets/zavr-model-classic.js"></script>
+<script src="assets/zavr-model-v3.js"></script>
 <script>
 (()=>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const app=$('#app'),hero=$('#hero'),scroll=$('#scroll');
 /* MODE: 'quests' — мини-квесты и бой; 'talk' — только Завр с репликами, без боя. ?mode=talk или window.ZAVR_MODE */
 let MODE=new URLSearchParams(location.search).get('mode')||window.ZAVR_MODE||'quests';
-let MODEL=new URLSearchParams(location.search).get('model')==='old'?'old':'new';
+let MODEL=({old:'old',new:'new'})[new URLSearchParams(location.search).get('model')]||'v3'; // old — исходный, new — «Лепка 1», v3 — «Лепка 2»
 const MUTE=new URLSearchParams(location.search).has('mute');if(MUTE)app.classList.add('muted-snd');
 const CAMS={quests:[[0,3.7,15],[0,1.05,0]],talk:[[-.45,3.45,12.7],[-.45,2.95,0]]};
 const NOTES={quests:$('.side-note ol').innerHTML,talk:'<li>Тапни по Завру — он ответит</li><li>Шляпа, пузо, хвост и сундук реагируют по-разному</li><li>Свайп вбок раскручивает Завра</li><li>Кнопка с динамиком — звук и озвучка</li>'};
@@ -643,7 +644,7 @@ function initScene(){
   /* две модели для сравнения: 'new' — ZavrModel.buildZavr, 'old' — исходная из примитивов; собираются один раз */
   const MODELS={};
   function makeModel(kind){if(MODELS[kind])return MODELS[kind];const kit={P,G,mat,glow};
-    const z=kind==='old'?ZavrModel.buildZavrClassic(T3,kit):ZavrModel.buildZavr(T3,kit);
+    const z=kind==='old'?ZavrModel.buildZavrClassic(T3,kit):kind==='v3'?ZavrModel.buildZavr3(T3,kit):ZavrModel.buildZavr(T3,kit);
     const pr=kind==='old'?ZavrModel.buildParrotClassic(T3,kit):ZavrModel.buildParrot(T3,kit);
     pr.root.position.set(-2.42,.86,1.93);pr.root.rotation.y=.95;z.dino.rotation.y=.1;
     z.dinoMats=[];z.dino.traverse(o=>{if(o.material&&o.material.isMeshToonMaterial&&o.material!==z.eggMat)z.dinoMats.push(o.material)});
