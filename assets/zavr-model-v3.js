@@ -289,4 +289,5 @@ vec3 zavrPaint(vec3 p){
   }
 
   root.ZavrModel.buildZavr3 = buildZavr3;
+  root.ZavrModel._lib.studioEnv = studioEnv;
 })(typeof window !== 'undefined' ? window : globalThis);
