@@ -643,11 +643,11 @@ function initScene(){
   const BL=0x2f86e8,BLD=0x1b52b0,BEL=0xa8dcff,RED=0xd63a3a,BLK=0x1d1b26,GOLD=0xf2c14e,WHITE=0xffffff;
   /* две модели для сравнения: 'new' — ZavrModel.buildZavr, 'old' — исходная из примитивов; собираются один раз */
   const MODELS={};
-  function makeModel(kind){if(MODELS[kind])return MODELS[kind];const kit={P,G,mat,glow};
+  function makeModel(kind){if(MODELS[kind])return MODELS[kind];const kit={P,G,mat,glow,renderer:r};
     const z=kind==='old'?ZavrModel.buildZavrClassic(T3,kit):kind==='v3'?ZavrModel.buildZavr3(T3,kit):ZavrModel.buildZavr(T3,kit);
     const pr=kind==='old'?ZavrModel.buildParrotClassic(T3,kit):ZavrModel.buildParrot(T3,kit);
     pr.root.position.set(-2.42,.86,1.93);pr.root.rotation.y=.95;z.dino.rotation.y=.1;
-    z.dinoMats=[];z.dino.traverse(o=>{if(o.material&&o.material.isMeshToonMaterial&&o.material!==z.eggMat)z.dinoMats.push(o.material)});
+    z.dinoMats=[];z.dino.traverse(o=>{if(o.material&&(o.material.isMeshToonMaterial||o.material.isMeshStandardMaterial)&&o.material!==z.eggMat)z.dinoMats.push(o.material)});
     return MODELS[kind]=Object.assign(z,{parrot:pr.root,parBody:pr.body,parHead:pr.head,parWings:pr.wings})}
   Z.useModel=function(kind){const vis=Z.dino?Z.dino.visible:true;if(Z.dino){sc.remove(Z.dino);sc.remove(Z.parrot)}
     Object.assign(Z,makeModel(kind));sc.add(Z.dino);sc.add(Z.parrot);Z.dino.visible=vis;

@@ -5,17 +5,17 @@
  */
 (function (root) {
   'use strict';
-  const L = root.ZavrModel._lib, { sd, smin, surfaceNets, softKit, textures, addTreasure, spikeGeo, toothGeo } = L;
+  const L = root.ZavrModel._lib, { sd, smin, surfaceNets, textures, addTreasure, spikeGeo, toothGeo } = L;
 
   /* ---------- краска тела (по точке в позе сборки) ---------- */
   const PAINT = `
 varying vec3 vBind;
 vec3 zavrPaint(vec3 p){
-  vec3 col = vec3(0.1, 0.36, 0.92);
+  vec3 col = vec3(0.03, 0.2, 0.78);
   // светлое брюшко: от груди до паха
   float be = length(vec2(p.x / 0.43, (p.y - 1.38) / 0.72));
   float belly = (1.0 - smoothstep(0.95, 1.01, be)) * smoothstep(0.15, 0.36, p.z);
-  col = mix(col, vec3(0.76, 0.87, 1.0), belly);
+  col = mix(col, vec3(0.66, 0.8, 1.0), belly);
   float ln = 0.0;
   for (int i = 0; i < 2; i++) { float xx = p.x / 0.3, yl = 1.82 - float(i) * 0.2 + 0.035 * xx * xx; ln += (1.0 - smoothstep(0.006, 0.014, abs(p.y - yl))) * (1.0 - smoothstep(0.85, 1.0, abs(xx))); }
   col = mix(col, vec3(0.55, 0.72, 0.97), min(ln, 1.0) * belly * 0.6);
@@ -62,10 +62,34 @@ vec3 zavrPaint(vec3 p){
     g.computeVertexNormals(); return g;
   }
 
+  /* ---------- глянцевый материал и «студийный» свет-отражение, как на рендерах референса ---------- */
+  // Карта окружения: светлое небо, тёмный низ и два софтбокса (основной спереди-слева и холодный контровой).
+  // Считается один раз на рендерер; без рендерера материалы работают без отражений.
+  const ENV = new WeakMap();
+  function studioEnv(T, r) {
+    if (!r) return null; if (ENV.has(r)) return ENV.get(r);
+    const sc = new T.Scene();
+    sc.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), new T.ShaderMaterial({ side: T.BackSide,
+      vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 v; void main(){ gl_FragColor = vec4(mix(vec3(0.22, 0.24, 0.3), vec3(0.92, 0.95, 1.0), smoothstep(-0.35, 0.7, v.y)), 1.0); }' })));
+    const box = (w, h, pos, col) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide })); m.position.set(...pos); m.lookAt(0, 0, 0); sc.add(m); };
+    box(5, 4, [-4, 5, 6], new T.Color(3.2, 3.1, 3.0)); box(4, 6, [6, 3, -5], new T.Color(1.6, 1.9, 2.6)); box(8, 2, [0, -6, 3], new T.Color(.5, .5, .55));
+    const pm = new T.PMREMGenerator(r), tex = pm.fromScene(sc, .02).texture; pm.dispose(); ENV.set(r, tex); return tex;
+  }
+
   function buildZavr3(T, kit, opt = {}) {
     kit = kit || root.ZavrModel.createKit(T);
-    const hatKit = kit; kit = softKit(T, kit);
-    const { P, G, mat, glow } = kit, C = Object.assign({}, root.ZavrModel.PAL, opt.palette || {});
+    const env = studioEnv(T, kit.renderer);
+    // глянец вместо мультяшной заливки и без чёрных контуров: мягкий свет, блики, лак сверху
+    const mat = (c, o = {}) => new T.MeshPhysicalMaterial(Object.assign({ color: c, roughness: .38, metalness: 0, clearcoat: .5, clearcoatRoughness: .28, envMap: env, envMapIntensity: env ? .8 : 0 }, o));
+    const PAL = root.ZavrModel.PAL, GOLD = { metalness: .55, roughness: .28, clearcoat: .3 };
+    const gmat = (c, o) => mat(c, Object.assign({}, c === PAL.gold || c === PAL.goldD ? GOLD : {}, o)); // золото — металлическое
+    const P = (geo, c, q = {}) => {
+      const m = new T.Mesh(geo, q.material || gmat(c, q.mo)); if (q.pos) m.position.set(...q.pos); if (q.rot) m.rotation.set(...q.rot); if (q.scale) m.scale.set(...q.scale);
+      m.castShadow = q.shadow !== false; if (q.parent) q.parent.add(m); return m;
+    };
+    const { G, glow } = kit, C = Object.assign({}, root.ZavrModel.PAL, opt.palette || {});
+    const hatKit = { P, mat }; kit = { P, G, mat: gmat, glow };
     const TX = textures(T), SPK = spikeGeo(T), PI = Math.PI, Z = {}, V3 = (x, y, z) => new T.Vector3(x, y, z);
 
     /* ---------- скелет ---------- */
@@ -137,18 +161,14 @@ vec3 zavrPaint(vec3 p){
     geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
     geo.setAttribute('skinIndex', new T.BufferAttribute(sI, 4)); geo.setAttribute('skinWeight', new T.BufferAttribute(sW, 4));
     geo.setIndex(new T.BufferAttribute(m0.idx, 1));
-    const skinM = mat(0xffffff, {}), prevCompile = skinM.onBeforeCompile;
-    skinM.onBeforeCompile = (sh, r) => {
-      if (prevCompile) prevCompile(sh, r);
+    const skinM = mat(0xffffff, { roughness: .42, clearcoat: .55 });
+    skinM.onBeforeCompile = sh => {
       sh.vertexShader = 'varying vec3 vBind;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBind = position;');
       sh.fragmentShader = PAINT + sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( zavrPaint( vBind ), opacity );');
     };
     skinM.customProgramCacheKey = () => 'zavr-skin-v3';
-    const skin = new T.SkinnedMesh(geo, skinM), ol = new T.SkinnedMesh(geo, new T.MeshBasicMaterial({ color: 0x0e0b22, side: T.BackSide }));
-    ol.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3( position ) + normal * 0.024;'); };
-    ol.raycast = () => {}; skin.castShadow = true;
-    [skin, ol].forEach(m => { m.frustumCulled = false; dino.add(m); });
-    dino.updateMatrixWorld(true); const skel = new T.Skeleton(bones); skin.bind(skel); ol.bind(skel, skin.bindMatrix);
+    const skin = new T.SkinnedMesh(geo, skinM); skin.castShadow = true; skin.frustumCulled = false; dino.add(skin);
+    dino.updateMatrixWorld(true); skin.bind(new T.Skeleton(bones));
     Z.skin = skin; Z.belly = null;
     Z.partAt = h => h.object === skin && h.face ? [null, null, null, 'tail', 'belly'][part[h.face.a]] : null;
 
@@ -252,7 +272,6 @@ vec3 zavrPaint(vec3 p){
       const br = hatBrim(T, .62, 1.24);
       HP(br.geo, 0, { parent: hat, material: hatKit.mat(C.hat, { side: T.DoubleSide }), outline: 0 });
       HP(new T.TubeGeometry(br.edge, 260, .045, 8, true), C.gold, { parent: hat, outline: 0 });
-      hat.add(new T.Mesh(new T.TubeGeometry(br.edge, 260, .066, 8, true), new T.MeshBasicMaterial({ color: 0x0e0b22, side: T.BackSide })));
       { const a = 0, t = .6, e2 = .01, p = br.pos(a, t);
         const X = br.pos(a + e2, t).sub(br.pos(a - e2, t)).normalize(), Y0 = br.pos(a, t + e2).sub(br.pos(a, t - e2)).normalize();
         const Zv = new T.Vector3().crossVectors(X, Y0).normalize(), Y = new T.Vector3().crossVectors(Zv, X);
