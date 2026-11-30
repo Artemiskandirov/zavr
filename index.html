@@ -825,7 +825,7 @@ function update(dt){
   Z.lid.rotation.x=-1.9*lidOpen;Z.eggs.visible=lidOpen>.05;Z.eggGlow.material.opacity=lidOpen*.45;Z.beam.material.opacity=lidOpen*(.1+.04*Math.sin(t*9));
   Z.eggs.position.y=.12+lidOpen*.22+Math.sin(t*5)*.02*lidOpen;Z.eggMat.emissive.setRGB(.04+lidOpen*.15,.4*lidOpen+.04,.38*lidOpen+.04);
   if(lidOpen>.5&&Math.random()<dt*14){const v=new T3.Vector3();Z.chest.getWorldPosition(v);v.y+=.3;fxSprite({tex:Z.STAR,pos:v.add(new T3.Vector3((Math.random()-.5)*.6,0,(Math.random()-.5)*.4)),color:Math.random()<.5?0x7af7ff:0xffe9a0,v:new T3.Vector3(0,1.4,0),life:.8,size:.18,drag:.5,spin:4})}
-  Z.jaw.rotation.x=jaw;Z.hips.scale.set(1/sq,sq,1/sq);
+  Z.jaw.rotation.x=jaw*(Z.jawK||1);Z.hips.scale.set(1/sq,sq,1/sq);
   // hat spring (secondary motion)
   const hs=Z.hatSpring,target=-Z.neck.rotation.x*.6-(Z.hips.position.y-1.05)*2;hs.v+=(target-hs.x)*60*dt;hs.v*=Math.exp(-dt*6);hs.x+=hs.v*dt;Z.hat.rotation.x=hs.x*.5;if(Z.hatExtra){Z.hat.position.y=Z.hatExtra.y;Z.hat.rotation.x+=Z.hatExtra.r}else Z.hat.position.y=0;
   const tz=-Z.neck.rotation.z*.8;hs.vz+=(tz-hs.z)*60*dt;hs.vz*=Math.exp(-dt*6);hs.z+=hs.vz*dt;Z.hat.rotation.z=hs.z*.5;
@@ -866,8 +866,20 @@ function update(dt){
   Z.boltT-=dt;if(Z.boltT<=0){strike();Z.boltT=(3+Math.random()*4)/(1+rage*1.5)}
   Z.flash*=Math.exp(-dt*7);Z.flashL.intensity=Z.flash*5;Z.hemi.intensity=.85+Z.flash*.9;Z.boltMat.opacity=Math.min(1,Z.flash*1.5);Z.boltGlowMat.opacity=Math.min(.6,Z.flash);
   const u=Z.sky.material.uniforms;u.flash.value=Z.flash;u.t.value=t;u.rage.value=lerp(u.rage.value,rage>.4?1:rage*.6,dt*2);
-  const say=$('#say');if(!say.classList.contains('off')){let h;if(Z.speaker==='parrot'){const v=new T3.Vector3();Z.parHead.getWorldPosition(v);v.y+=.3;v.project(Z.cam);h={x:(v.x+1)/2*hero.clientWidth,y:(1-v.y)/2*hero.clientHeight}}else h=Z.screenHead();say.style.left=clamp(h.x+40,16,hero.clientWidth-246)+'px';say.style.top=clamp(h.y-6,(Z.mode==='duel'||CH.on?110:90),hero.clientHeight-80)+'px'}
+  const say=$('#say');if(!say.classList.contains('off'))placeSay(say);
 }
+/* Окно реплики не должно закрывать лицо: справа от головы → над шляпой → поверх шляпы до бровей → под подбородком */
+function placeSay(say){const W=hero.clientWidth,H=hero.clientHeight,bw=say.offsetWidth,bh=say.offsetHeight,
+    minT=Z.mode==='duel'||CH.on?110:Math.max(90,$('#hero h1').getBoundingClientRect().bottom-hero.getBoundingClientRect().top+8); // не заезжать на заголовок
+  const scr=v=>{v.project(Z.cam);return{x:(v.x+1)/2*W,y:(1-v.y)/2*H}};let x,y; // (x, y) — нижний левый угол окна
+  if(Z.speaker==='parrot'){const v=new T3.Vector3();Z.parHead.getWorldPosition(v);v.y+=.3;const h=scr(v);x=h.x+40;y=h.y-6}
+  else{const c=new T3.Vector3(0,.62,0);Z.head.localToWorld(c);const right=new T3.Vector3(1,0,0).applyQuaternion(Z.cam.quaternion);
+    const h=scr(c.clone()),r=Math.abs(scr(c.clone().add(right)).x-h.x),top=h.y-1.85*r,brow=h.y-.55*r,chin=h.y+.85*r;
+    if(W-(h.x+r)-16>=bw){x=h.x+r;y=Math.max(top+bh,h.y-.2*r)}
+    else if(top-minT>=bh+6){x=h.x-bw/2;y=top-6}
+    else if(brow-minT>=bh){x=h.x-bw/2;y=brow}
+    else{x=h.x-bw/2;y=chin+bh+10}}
+  say.style.left=clamp(x+8,16,W-bw-8)+'px';say.style.top=clamp(y,minT+bh,H-16)+'px'}
 function strike(close){
   Z.bolt.children.slice().forEach(c=>{Z.bolt.remove(c);c.geometry.dispose()});
   const x=close?(Math.random()<.5?-6:6):(Math.random()<.5?-1:1)*(8+Math.random()*18),z=close?-8:-34-Math.random()*12;

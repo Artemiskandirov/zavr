@@ -61,7 +61,8 @@ function frame(now) {
   Z.eggGlow.material.opacity = lid * .45;
   const fit = cam.aspect > 0 ? Math.min(2.5, Math.max(1, .8 / cam.aspect)) : 1; // на портретном экране отъезжаем, чтобы Завр влез по ширине
   const k = Math.min(1, dt * 4), fp = face ? [0, 3.1, 6.2 * fit] : [0, 2.3, 15.5 * fit], fl = face ? [0, 2.9, 0] : [0, 2.05, 0];
-  if (q.has('chest')) { const c = Z.chest.getWorldPosition(new T.Vector3()); cam.position.set(c.x + .4, c.y + 1.4, c.z + 2.6); cam.lookAt(c.x, c.y + .2, c.z); }
+  if (q.has('parrot')) { const c = P.head.getWorldPosition(new T.Vector3()); cam.position.set(c.x - 1.4, c.y + .2, c.z + 1.0); cam.lookAt(c.x, c.y - .25, c.z); }
+  else if (q.has('chest')) { const c = Z.chest.getWorldPosition(new T.Vector3()); cam.position.set(c.x + .4, c.y + 1.4, c.z + 2.6); cam.lookAt(c.x, c.y + .2, c.z); }
   else { cam.position.lerp(new T.Vector3(...fp), q.has('snap') ? 1 : k); cam.lookAt(...fl); }
   r.render(sc, cam);
 }
