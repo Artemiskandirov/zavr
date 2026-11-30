@@ -19,6 +19,8 @@ for key, name in assets.items():
         raise FileNotFoundError(path)
     source = source.replace(f'__{key}__', path)
 source = source.replace('__THREE__', 'assets/three.min.js')
+source = source.replace('__ZAVR_MODEL__', 'assets/zavr-model.js')
+source = source.replace('__ZAVR_CLASSIC__', 'assets/zavr-model-classic.js')
 source = source.replace('__VOICE_MAP__', 'null')
 left = re.findall(r'__[A-Z0-9_]+__', source)
 if left:
@@ -32,4 +34,7 @@ page = (
     + source[head_end:] + '\n</body>\n</html>\n'
 )
 (ROOT / 'index.html').write_text(page, encoding='utf-8')
-print('Built index.html — Dragon Education')
+# Вариант «только реплики»: Завр отвечает на тапы, мини-квестов и боя нет.
+talk = page.replace('</head>', "<script>window.ZAVR_MODE='talk'</script>\n</head>", 1)
+(ROOT / 'talk.html').write_text(talk, encoding='utf-8')
+print('Built index.html and talk.html — Dragon Education')

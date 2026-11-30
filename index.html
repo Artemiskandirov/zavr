@@ -36,7 +36,17 @@ h1,h2,h3,h4,p{margin:0}
 .side-note{max-width:270px;color:#A9A7BD;font:400 15px/1.5 var(--ds)}
 .side-note b{display:block;font:700 26px/1.1 var(--ds);color:#fff;margin-bottom:12px}
 .side-note ol{padding-left:18px;margin:14px 0 0;display:grid;gap:8px}
-@media (max-width:820px){.side-note{display:none}}
+.cmp{display:grid;gap:10px;margin-top:22px}
+.cmp-row span{display:block;margin:0 0 6px 4px;font:600 12px/16px var(--ds);letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.cmp-link{margin-left:4px;color:inherit;font:600 14px/20px var(--ds);opacity:.8}.cmp-link:hover{opacity:1}
+.mode-switch{display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(255,255,255,.08)}
+.mode-switch button,.mode-switch a{flex:1;border:0;border-radius:12px;padding:10px 8px;background:none;color:inherit;font:600 14px/18px var(--ds);text-align:center;text-decoration:none;cursor:pointer;white-space:nowrap}
+.mode-switch button:hover,.mode-switch a:hover{background:rgba(255,255,255,.1)}
+.mode-switch .on,.mode-switch .on:hover{background:#fff;color:#1d1b2e}
+.content .cmp{display:none;margin:0 0 8px}.content .mode-switch{background:var(--surface);color:inherit}
+.content .mode-switch .on,.content .mode-switch .on:hover{background:#1d1b2e;color:#fff}
+.content .mode-switch button:not(.on):hover,.content .mode-switch a:hover{background:rgba(0,0,0,.06)}
+@media (max-width:820px){.side-note{display:none}.content .cmp{display:grid}}
 @media (max-width:500px){:root{--sb:0px}.stage{padding:0}.phone{width:100%;height:100%;border-radius:0;box-shadow:none}.statusbar{display:none!important}}
 .statusbar{position:absolute;inset:0 0 auto;height:var(--sb);z-index:70;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0 44px;font:700 16px/1 var(--ds);color:#fff;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.4);transition:color .3s}
 .statusbar.dark{color:var(--p-space-cadet);text-shadow:none}
@@ -104,6 +114,9 @@ h1,h2,h3,h4,p{margin:0}
 .b-ghost{background:rgba(255,255,255,.14);color:#fff}
 .duel-btn{height:52px;box-shadow:0 10px 24px -8px rgba(255,97,112,.7);animation:glow 2.2s infinite}
 @keyframes glow{50%{box-shadow:0 10px 30px -4px rgba(255,97,112,1)}}
+.phone.talk .goal,.phone.talk .tiles,.phone.talk .duel-btn,.phone.talk .left-cap{display:none}
+.talk-hint{display:none;align-self:center;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);font:600 15px/20px var(--ds);transition:opacity .4s,transform .4s}
+.phone.talk .talk-hint{display:flex}.talk-hint.off{opacity:0;transform:translateY(8px);pointer-events:none}
 .duel-btn small{font:400 13px/1 var(--ds);opacity:.85}
 
 /* subtitles / voice bubble */
@@ -259,6 +272,7 @@ h1,h2,h3,h4,p{margin:0}
             </div>
             <div class="hpchip"><div class="ring" id="hpRing" style="--hp:76"><b id="hpRingT">76</b></div><span>HP Завра</span></div>
           </div>
+          <div class="talk-hint" id="talkHint"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 14a1.5 1.5 0 0 1 2.4-1.8L9 15"/></svg>Нажми на Завра — он ответит</div>
           <div class="tiles" id="tiles"></div>
           <button class="btn-l b-brand duel-btn" id="duelBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 4l10 10M14 14l3 3M17 14l-3 3M20 4L10 14M10 14l-3 3M7 14l3 3"/></svg>Сразиться 1 на 1</button>
         </div>
@@ -285,6 +299,7 @@ h1,h2,h3,h4,p{margin:0}
 
     <!-- ======== Dragon Education: daily learning ======== -->
     <div class="content">
+      <div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый 3D</button><button type="button" data-model="new">Новый 3D</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div>
       <h2 class="sec">Специальные задания</h2>
       <div class="special">
         <img class="bn" src="assets/banner.svg" alt="Dragon Education — приключения начинаются с любопытства">
@@ -320,15 +335,39 @@ h1,h2,h3,h4,p{margin:0}
   <div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
   <div class="snack" id="snack"><img class="egg-i" src="assets/egg.svg" alt=""><span id="snackT"></span></div>
 </div>
-<div class="side-note"><b>Dragon Education</b>Учебные приключения с Завром: решай задания, открывай награды и побеждай в поединках.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol></div>
+<div class="side-note"><b>Dragon Education</b>Учебные приключения с Завром: решай задания, открывай награды и побеждай в поединках.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol><div class="cmp"><div class="cmp-row"><span>Завр</span><div class="mode-switch" role="group" aria-label="Модель Завра"><button type="button" data-model="old">Старый 3D</button><button type="button" data-model="new">Новый 3D</button></div></div><div class="cmp-row"><span>Экран</span><div class="mode-switch" role="group" aria-label="Режим экрана"><button type="button" data-mode="quests">С квестами</button><button type="button" data-mode="talk">Без квестов</button></div></div><a class="cmp-link" href="dev/zavr-viewer.html" data-viewer>Новая модель со всех сторон →</a></div></div>
 </div>
 
 <script>window.VOICE=null;</script>
 <script src="assets/three.min.js"></script>
+<script src="assets/zavr-model.js"></script>
+<script src="assets/zavr-model-classic.js"></script>
 <script>
 (()=>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const app=$('#app'),hero=$('#hero'),scroll=$('#scroll');
+/* MODE: 'quests' — мини-квесты и бой; 'talk' — только Завр с репликами, без боя. ?mode=talk или window.ZAVR_MODE */
+let MODE=new URLSearchParams(location.search).get('mode')||window.ZAVR_MODE||'quests';
+let MODEL=new URLSearchParams(location.search).get('model')==='old'?'old':'new';
+const MUTE=new URLSearchParams(location.search).has('mute');if(MUTE)app.classList.add('muted-snd');
+const CAMS={quests:[[0,3.7,15],[0,1.05,0]],talk:[[-.45,3.45,12.7],[-.45,2.95,0]]};
+const NOTES={quests:$('.side-note ol').innerHTML,talk:'<li>Тапни по Завру — он ответит</li><li>Шляпа, пузо, хвост и сундук реагируют по-разному</li><li>Свайп вбок раскручивает Завра</li><li>Кнопка с динамиком — звук и озвучка</li>'};
+/* Переключение режима на лету: кнопки «Квесты» / «Реплики» */
+function setMode(m,init){if(!CAMS[m])m='quests';
+  if(!init){if(m===MODE)return;if(D.on)endDuel();closeSheet();if(Z.ready){const[p,l]=CAMS[m];Z.camHome={p:new T3.Vector3(...p),l:new T3.Vector3(...l)}}
+    const u=new URL(location.href);u.searchParams.set('mode',m);history.replaceState(null,'',u)}
+  MODE=m;app.classList.toggle('talk',m==='talk');$('#hero h1').textContent=m==='talk'?'Поболтай с Завром':'Победи Завра';
+  $('.side-note ol').innerHTML=NOTES[m];$('#talkHint').classList.remove('off');
+  $$('.mode-switch [data-mode]').forEach(b=>{b.classList.toggle('on',b.dataset.mode===m);b.setAttribute('aria-pressed',b.dataset.mode===m)})}
+$$('.mode-switch [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+/* Сравнение моделей: старый Завр из примитивов ↔ новый */
+function setModel(m,init){if(!init){if(m===MODEL)return;if(CH.on)CH.stop();if(Z.ready)Z.useModel(m);
+    const u=new URL(location.href);u.searchParams.set('model',m);history.replaceState(null,'',u)}
+  MODEL=m;$$('.mode-switch [data-model]').forEach(b=>{b.classList.toggle('on',b.dataset.model===m);b.setAttribute('aria-pressed',b.dataset.model===m)})}
+$$('.mode-switch [data-model]').forEach(b=>b.onclick=()=>setModel(b.dataset.model));
+setModel(MODEL,true);
+if(MUTE)$$('[data-viewer]').forEach(a=>a.href+='?mute');
+setMode(MODE,true);
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[rnd(0,a.length-1)];
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
 const lerp=(a,b,t)=>a+(b-a)*t,ease=t=>1-Math.pow(1-t,3),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -352,7 +391,7 @@ const S={hp:100,daily0:13,daily1:0,dailyDone:1};
 S.hp=100-MINI.filter(m=>m.done>=m.total).length*DMG_MINI;
 
 /* ================= SOUND (Web Audio: synth + reverb bus + pirate music) ================= */
-const SND={ctx:null,on:true,master:null,nb:null,loops:{},music:null};
+const SND={ctx:null,on:!new URLSearchParams(location.search).has('mute'),master:null,nb:null,loops:{},music:null};
 function ac(){if(!SND.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;const c=new C();SND.ctx=c;
     const comp=c.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.2;comp.connect(c.destination);
     SND.master=c.createGain();SND.master.gain.value=.7;SND.master.connect(comp);
@@ -601,71 +640,18 @@ function initScene(){
 
   /* ---------- Завр ---------- */
   const BL=0x2f86e8,BLD=0x1b52b0,BEL=0xa8dcff,RED=0xd63a3a,BLK=0x1d1b26,GOLD=0xf2c14e,WHITE=0xffffff;
-  const dino=G(sc);Z.dino=dino;
-  const hips=G(dino,[0,1.05,0]);Z.hips=hips;
-  const body=P(new T3.SphereGeometry(1,40,28),BL,{parent:hips,pos:[0,.38,0],scale:[.95,1.1,.85]});Z.body=body;
-  Z.belly=P(new T3.SphereGeometry(1,28,18),BEL,{parent:hips,pos:[0,.28,.42],scale:[.66,.86,.5],outline:0,shadow:false});
-  for(let i=0;i<4;i++)P(new T3.TorusGeometry(.5-i*.03,.018,6,30,Math.PI),0x86c4ec,{parent:hips,pos:[0,.62-i*.2,.86-i*.0],rot:[0,0,Math.PI],scale:[1,.35,1],outline:0,shadow:false});
-  P(new T3.TorusGeometry(.86,.15,14,44),RED,{parent:hips,pos:[0,-.08,0],rot:[Math.PI/2,0,0],scale:[1.04,.94,1]});
-  P(new T3.BoxGeometry(.3,.26,.08),GOLD,{parent:hips,pos:[0,-.08,.86],outline:.06});P(new T3.BoxGeometry(.16,.13,.1),0x8b5a2b,{parent:hips,pos:[0,-.08,.88],outline:0});
-  [[.45,-.35,.66,.3],[.58,-.45,.55,.6]].forEach(([x,y,z,r])=>P(new T3.BoxGeometry(.14,.45,.06),RED,{parent:hips,pos:[x,y,z],rot:[0,0,r]}));
-  for(let i=0;i<7;i++){const a=-.45+i*.3;P(new T3.ConeGeometry(.14,.38,12),BLD,{parent:hips,pos:[0,.1+Math.sin(a+.9)*1.07,-Math.cos(a+.9)*.87-.02],rot:[-(a+.9)+Math.PI/2+1.2,0,0]})}
-  for(let i=0;i<6;i++)P(new T3.SphereGeometry(.07+Math.random()*.05,10,8),BLD,{parent:hips,pos:[(Math.random()-.5)*1.3,.4+Math.random()*.7,-.55-Math.random()*.2],outline:0,shadow:false});
-  Z.legs=[-1,1].map(s=>{const g=G(hips,[s*.45,-.45,0]);P(new T3.CapsuleGeometry(.28,.4,8,14),BL,{parent:g,pos:[0,-.2,0]});P(new T3.SphereGeometry(1,18,12),BLD,{parent:g,pos:[0,-.6,.18],scale:[.35,.2,.5]});
-    for(let k=-1;k<=1;k++)P(new T3.ConeGeometry(.06,.15,8),WHITE,{parent:g,pos:[k*.14,-.6,.67],rot:[Math.PI/2,0,0],outline:.08});return g});
-  Z.arms=[-1,1].map(s=>{const g=G(hips,[s*.86,.82,.12]);const up=G(g);P(new T3.CapsuleGeometry(.17,.5,8,14),BL,{parent:up,pos:[0,-.35,0]});const hand=G(up,[0,-.75,.05]);P(new T3.SphereGeometry(.22,18,12),BL,{parent:hand});
-    for(let k=-1;k<=1;k++)P(new T3.ConeGeometry(.045,.12,6),WHITE,{parent:hand,pos:[k*.1,-.2,.12],rot:[2.6,0,0],outline:.1});g.rotation.z=s*.35;g.userData.s=s;g.userData.hand=hand;return g});
-  const key=G(Z.arms[0].userData.hand,[-.08,-.15,.15]);Z.key=key;Z.keyBase=key.position.clone();P(new T3.TorusGeometry(.16,.05,8,20),GOLD,{parent:key,pos:[0,.12,0]});P(new T3.CylinderGeometry(.045,.045,.6,8),GOLD,{parent:key,pos:[0,-.2,0]});P(new T3.BoxGeometry(.16,.08,.05),GOLD,{parent:key,pos:[.08,-.42,0]});key.rotation.z=.4;
-  // treasure chest with opening lid and eggs inside
-  const chest=G(Z.arms[1].userData.hand,[.34,-.05,.14]);Z.chest=chest;
-  P(new T3.BoxGeometry(.74,.42,.52),0x8b5a2b,{parent:chest});
-  [-.3,.3].forEach(x=>P(new T3.BoxGeometry(.06,.44,.54),GOLD,{parent:chest,pos:[x,0,0],outline:.03}));
-  P(new T3.BoxGeometry(.76,.06,.54),GOLD,{parent:chest,pos:[0,.19,0],outline:.02});
-  const eggs=G(chest,[0,.12,0]);Z.eggs=eggs;eggs.visible=false;
-  const eggPts=[];for(let i=0;i<=20;i++){const a=i/20*Math.PI,y=-Math.cos(a);eggPts.push(new T3.Vector2(Math.sin(a)*(1-.18*Math.max(0,y))*.5,y*.66))}
-  const eggGeo=new T3.LatheGeometry(eggPts,24);Z.eggGeo=eggGeo;
-  const eggMat=mat(0x33e3d4,{emissive:0x0a6a63});Z.eggMat=eggMat;
-  [[-.18,0,-.08,.2],[.16,.02,-.1,-.2],[0,.06,.08,.1],[-.22,0,.12,-.3],[.22,0,.12,.25]].forEach(([x,y,z,r])=>{const e=P(eggGeo,0,{material:eggMat,parent:eggs,pos:[x,y,z],rot:[0,0,r],scale:[.22,.22,.22],outline:.06});
-    P(new T3.SphereGeometry(.18,8,6),0x1fbab0,{parent:e,pos:[.12,.15,.42],outline:0,shadow:false})});
-  for(let i=0;i<7;i++)P(new T3.CylinderGeometry(.06,.06,.02,12),GOLD,{parent:eggs,pos:[(Math.random()-.5)*.55,-.05,(Math.random()-.5)*.35],rot:[Math.random(),0,Math.random()],outline:0});
-  Z.eggGlow=glow(0x5ff7e8,1.6,0,chest);Z.eggGlow.position.y=.4;
-  Z.beam=new T3.Mesh(new T3.CylinderGeometry(.55,.3,1.6,24,1,true),new T3.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:0,blending:T3.AdditiveBlending,side:T3.DoubleSide,depthWrite:false}));Z.beam.position.y=1;chest.add(Z.beam);
-  const lid=G(chest,[0,.22,-.26]);Z.lid=lid;
-  P(new T3.CylinderGeometry(.26,.26,.74,18,1,false,0,Math.PI),0x9b6531,{parent:lid,pos:[0,0,.26],rot:[0,0,Math.PI/2]});
-  [-.3,.3].forEach(x=>P(new T3.CylinderGeometry(.27,.27,.06,18,1,false,0,Math.PI),GOLD,{parent:lid,pos:[x,0,.26],rot:[0,0,Math.PI/2],outline:.03}));
-  P(new T3.BoxGeometry(.13,.17,.07),GOLD,{parent:chest,pos:[0,.17,.27],outline:.05});
-  // tail
-  let tp=G(hips,[0,-.25,-.7]);Z.tail=[];[.42,.33,.25,.17].forEach((rad,i)=>{const g=G(tp,i?[0,.05,-rad*1.4]:[0,0,0]);P(new T3.SphereGeometry(rad,18,12),i===3?BLD:BL,{parent:g});
-    if(i<3)P(new T3.ConeGeometry(.08,.2,8),BLD,{parent:g,pos:[0,rad*.95,0]});Z.tail.push(g);tp=g});
-  // head
-  const neck=G(hips,[0,1.28,.12]);Z.neck=neck;const head=G(neck);Z.head=head;
-  P(new T3.SphereGeometry(.86,40,28),BL,{parent:head,pos:[0,.5,.05],scale:[1.12,.95,1]});
-  P(new T3.SphereGeometry(1,30,20),BL,{parent:head,pos:[0,.32,.68],scale:[.74,.4,.62]});
-  [-1,1].forEach(s=>{P(new T3.SphereGeometry(.06,8,6),BLK,{parent:head,pos:[s*.2,.52,1.26],outline:0});P(new T3.SphereGeometry(.14,12,8),0xff8fb0,{parent:head,pos:[s*.62,.42,.62],scale:[1,.6,.4],outline:0,shadow:false,mo:{transparent:true,opacity:.55}})});
-  [[.4,.95,-.35],[-.3,1.05,-.3],[.15,.8,-.6]].forEach(p=>P(new T3.SphereGeometry(.08,10,8),BLD,{parent:head,pos:p,outline:0,shadow:false}));
-  const ear=G(head,[.95,.45,0]);P(new T3.TorusGeometry(.11,.03,8,20),GOLD,{parent:ear,rot:[0,Math.PI/2,0],outline:.05});glow(0xffe08a,.35,.6,ear);
-  const jaw=G(head,[0,.2,.3]);Z.jaw=jaw;
-  P(new T3.SphereGeometry(1,28,16),BL,{parent:jaw,pos:[0,-.1,.36],scale:[.66,.24,.6]});
-  P(new T3.SphereGeometry(1,20,12),0x6a1022,{parent:jaw,pos:[0,0,.36],scale:[.56,.12,.5],outline:0,shadow:false});
-  P(new T3.SphereGeometry(1,14,8),0xff6f8a,{parent:jaw,pos:[0,.03,.42],scale:[.3,.06,.28],outline:0,shadow:false});
-  for(let i=0;i<5;i++){const a=(i-2)*.32;P(new T3.ConeGeometry(.07,.17,8),WHITE,{parent:jaw,pos:[Math.sin(a)*.52,.08,.36+Math.cos(a)*.48],outline:.1})}
-  for(let i=0;i<4;i++){const a=(i-1.5)*.34;P(new T3.ConeGeometry(.07,.17,8),i===2?GOLD:WHITE,{parent:head,pos:[Math.sin(a)*.58,.08,.68+Math.cos(a)*.5],rot:[Math.PI,0,0],outline:.1})}
-  Z.eyes=[-1,1].map(s=>{const e=G(head,[s*.34,.78,.74]);P(new T3.SphereGeometry(.22,24,16),WHITE,{parent:e,scale:[1,1.12,.7]});
-    const pu=P(new T3.SphereGeometry(.1,16,10),BLK,{parent:e,pos:[-s*.02,-.02,.13],outline:0});P(new T3.SphereGeometry(.035,8,6),WHITE,{parent:pu,pos:[.03,.04,.08],outline:0});
-    const rg=glow(0xff2a2a,.6,0,e);rg.position.z=.2;e.userData.rage=rg;e.userData.pupil=pu;return e});
-  Z.brows=[-1,1].map(s=>P(new T3.BoxGeometry(.44,.11,.12),BLD,{parent:head,pos:[s*.34,1.02,.78],rot:[0,0,s*.38]}));
-  // pirate hat on a spring
-  const hatP=G(head,[0,1.22,-.02]);const hat=G(hatP);Z.hat=hat;Z.hatSpring={x:0,v:0,z:0,vz:0};hatP.rotation.set(-.12,0,.08);
-  P(new T3.CylinderGeometry(1.25,1.3,.09,44),BLK,{parent:hat,scale:[1,1,.82]});
-  P(new T3.SphereGeometry(.78,36,16,0,Math.PI*2,0,Math.PI/2),BLK,{parent:hat,pos:[0,.02,0],scale:[1,1.05,.92]});
-  P(new T3.TorusGeometry(.78,.055,8,44),GOLD,{parent:hat,pos:[0,.1,0],rot:[Math.PI/2,0,0],scale:[1,.92,1],outline:.02});
-  [-1,1].forEach(s=>P(new T3.BoxGeometry(.9,.42,.08),BLK,{parent:hat,pos:[s*.82,.2,.2],rot:[-.3,s*-.9,s*.35]}));
-  P(new T3.BoxGeometry(1.4,.38,.08),BLK,{parent:hat,pos:[0,.2,-.98],rot:[.35,0,0]});
-  const fe=G(hat,[-.55,.55,-.2]);fe.rotation.set(-.4,0,.6);P(new T3.SphereGeometry(1,12,8),0xd63a3a,{parent:fe,scale:[.09,.5,.04]});
-  const sk=G(hat,[0,.45,.7]);P(new T3.SphereGeometry(.13,14,10),WHITE,{parent:sk,outline:.06});[-1,1].forEach(s=>P(new T3.BoxGeometry(.34,.05,.03),WHITE,{parent:sk,pos:[0,-.17,0],rot:[0,0,s*.6],outline:.1}));
-  [-1,1].forEach(s=>P(new T3.SphereGeometry(.03,6,6),BLK,{parent:sk,pos:[s*.05,.02,.11],outline:0}));
-  dino.rotation.y=.1;
-  Z.dinoMats=[];dino.traverse(o=>{if(o.material&&o.material.isMeshToonMaterial&&o.material!==eggMat)Z.dinoMats.push(o.material)});
+  /* две модели для сравнения: 'new' — ZavrModel.buildZavr, 'old' — исходная из примитивов; собираются один раз */
+  const MODELS={};
+  function makeModel(kind){if(MODELS[kind])return MODELS[kind];const kit={P,G,mat,glow};
+    const z=kind==='old'?ZavrModel.buildZavrClassic(T3,kit):ZavrModel.buildZavr(T3,kit);
+    const pr=kind==='old'?ZavrModel.buildParrotClassic(T3,kit):ZavrModel.buildParrot(T3,kit);
+    pr.root.position.set(-2.42,.86,1.93);pr.root.rotation.y=.95;z.dino.rotation.y=.1;
+    z.dinoMats=[];z.dino.traverse(o=>{if(o.material&&o.material.isMeshToonMaterial&&o.material!==z.eggMat)z.dinoMats.push(o.material)});
+    return MODELS[kind]=Object.assign(z,{parrot:pr.root,parBody:pr.body,parHead:pr.head,parWings:pr.wings})}
+  Z.useModel=function(kind){const vis=Z.dino?Z.dino.visible:true;if(Z.dino){sc.remove(Z.dino);sc.remove(Z.parrot)}
+    Object.assign(Z,makeModel(kind));sc.add(Z.dino);sc.add(Z.parrot);Z.dino.visible=vis;
+    Z.acts=[];Z.hatExtra=null;Z.hatSpring={x:0,v:0,z:0,vz:0};Z.key.position.copy(Z.keyBase);Z.key.rotation.z=.4};
+  Z.useModel(MODEL);
   Z.shadowBlob=new T3.Mesh(new T3.CircleGeometry(1.1,24),new T3.MeshBasicMaterial({color:0,transparent:true,opacity:.25,depthWrite:false}));Z.shadowBlob.rotation.x=-Math.PI/2;Z.shadowBlob.position.y=.02;sc.add(Z.shadowBlob);
 
   /* ---------- антураж: пушка, бочки, монеты, факелы, попугай ---------- */
@@ -681,14 +667,6 @@ function initScene(){
   const egg2=P(Z.eggGeo,0,{material:Z.eggMat,parent:pile,pos:[.1,.42,0],rot:[0,0,.3],scale:[.25,.25,.25],outline:.06});glow(0x5ff7e8,.7,.5,pile).position.set(.1,.42,0);
   Z.torches=[];[[2.42,1.93],[-3.02,-.69]].forEach(([x,z])=>{const g=G(sc,[x,.85,z]);P(new T3.CylinderGeometry(.05,.06,.6,8),0x3a2a1a,{parent:g,pos:[0,.3,0]});P(new T3.CylinderGeometry(.1,.07,.14,8),0x2a2a33,{parent:g,pos:[0,.62,0]});
     const f1=glow(0xff7a1a,.95,.9,g);f1.position.y=.86;const f2=glow(0xffe08a,.45,1,g);f2.position.y=.8;Z.torches.push({g,f1,f2})});
-  const par=G(sc,[-2.42,.86,1.93]);Z.parrot=par;par.rotation.y=.95;const pbd=G(par);Z.parBody=pbd;
-  P(new T3.SphereGeometry(1,16,12),0x2bb84a,{parent:pbd,pos:[0,.32,0],scale:[.2,.28,.2]});
-  P(new T3.SphereGeometry(1,12,8),0xffd23f,{parent:pbd,pos:[0,.28,.1],scale:[.13,.2,.12],outline:0});
-  const phd=G(pbd,[0,.62,.03]);Z.parHead=phd;P(new T3.SphereGeometry(.15,16,12),0xe8433a,{parent:phd});
-  P(new T3.ConeGeometry(.06,.17,8),0xffb02e,{parent:phd,pos:[0,-.03,.16],rot:[1.9,0,0]});
-  [-1,1].forEach(s=>{P(new T3.SphereGeometry(.045,8,6),0xffffff,{parent:phd,pos:[s*.08,.04,.11],outline:0});P(new T3.SphereGeometry(.022,6,6),0x111111,{parent:phd,pos:[s*.085,.04,.15],outline:0})});
-  Z.parWings=[-1,1].map(s=>{const w=G(pbd,[s*.17,.44,-.02]);P(new T3.SphereGeometry(1,10,8),0x1f7fd6,{parent:w,pos:[s*.04,-.12,0],scale:[.06,.2,.13]});w.userData.s=s;return w});
-  const ptl=G(pbd,[0,.14,-.15]);ptl.rotation.x=-2.5;[0x1f7fd6,0xe8433a,0xffd23f].forEach((c,i)=>P(new T3.BoxGeometry(.05,.42,.02),c,{parent:ptl,pos:[(i-1)*.05,.2,0],rot:[0,0,(i-1)*.15],outline:.15}));
   Z.parState={flap:0,hop:0,talk:0,idle:6};
 
   /* ---------- player (duel only) ---------- */
@@ -714,7 +692,7 @@ function initScene(){
   Z.bolt=G(sc);Z.partGeo=new T3.OctahedronGeometry(.1,0);Z.ringGeo=new T3.RingGeometry(.85,1,48);
   Z.ray=new T3.Raycaster();
 
-  Z.camHome={p:new T3.Vector3(0,3.7,15),l:new T3.Vector3(0,1.05,0)};
+  Z.camHome={p:new T3.Vector3(...CAMS[MODE][0]),l:new T3.Vector3(...CAMS[MODE][1])};
   Z.camDuel={p:new T3.Vector3(-1.4,3.6,14.5),l:new T3.Vector3(.4,1.3,0)};
   Z.camP=Z.camHome.p.clone().add(new T3.Vector3(4,6,10));Z.camL=Z.camHome.l.clone();
   Z.ready=true;$('#loading').hidden=true;
@@ -750,7 +728,7 @@ function onMove(e){const rc=$('#cv').getBoundingClientRect();Z.look=(e.clientX-r
   if(drag&&Z.dino.visible){const dx=e.clientX-drag.x;drag.x=e.clientX;drag.moved+=Math.abs(dx);if(drag.moved>10){Z.spinV+=dx*.0035;if(Math.abs(dx)>14&&performance.now()-(Z.lastWh||0)>220){Z.lastWh=performance.now();sfx.whoosh()}}}}
 function onUp(e){if(!drag)return;const d=drag;drag=null;if(d.moved<=10)onTap(e)}
 function setExpr(name,sec){Z.expr={name,t:sec}}
-function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if(!h)return;const part=partOf(h.object);
+function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if(!h)return;const part=partOf(h.object);$('#talkHint').classList.add('off');
   if(part==='parrot'){parrotTalk(true);return}
   if(part==='cannon'){fireCannon();return}
   if(!Z.dino.visible)return;
