@@ -53,13 +53,13 @@ addEventListener('pointermove', e => { if (drag != null) { want += (e.clientX - 
 let t = 0, last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
-  const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  const w = cv.clientWidth, h = cv.clientHeight; if (w && h && (cv.width !== Math.round(w * r.getPixelRatio()) || cv.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   yaw += (want - yaw) * Math.min(1, dt * 6); Z.dino.rotation.y = yaw;
   Z.hips.position.y = 1.05 + Math.sin(t * 2.4) * .05; Z.body.scale.set(.95, 1.1 + Math.sin(t * 2.4) * .025, .85);
   Z.tail.forEach((g, i) => { g.rotation.y = Math.sin(t * 2.2 - i * .6) * .3; g.rotation.x = -.1; });
   lid += (lidWant - lid) * Math.min(1, dt * 5); Z.lid.rotation.x = -1.9 * lid; Z.eggs.visible = lid > .05; Z.eggs.position.y = .12 + lid * .22;
   Z.eggGlow.material.opacity = lid * .45;
-  const fit = Math.max(1, .8 / cam.aspect); // на портретном экране отъезжаем, чтобы Завр влез по ширине
+  const fit = cam.aspect > 0 ? Math.min(2.5, Math.max(1, .8 / cam.aspect)) : 1; // на портретном экране отъезжаем, чтобы Завр влез по ширине
   const k = Math.min(1, dt * 4), fp = face ? [0, 3.1, 6.2 * fit] : [0, 2.3, 15.5 * fit], fl = face ? [0, 2.9, 0] : [0, 2.05, 0];
   if (q.has('chest')) { const c = Z.chest.getWorldPosition(new T.Vector3()); cam.position.set(c.x + .4, c.y + 1.4, c.z + 2.6); cam.lookAt(c.x, c.y + .2, c.z); }
   else { cam.position.lerp(new T.Vector3(...fp), q.has('snap') ? 1 : k); cam.lookAt(...fl); }

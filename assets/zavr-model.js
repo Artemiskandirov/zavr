@@ -18,7 +18,7 @@
   'use strict';
 
   const PAL = {
-    blue: 0x0661e6, blue2: 0x2ea6ff, blueD: 0x0838a8, belly: 0xa6d2fb, bellyLine: 0x5f9fe6,
+    blue: 0x0661e6, blue2: 0x2ea6ff, blueD: 0x0838a8, belly: 0xa6d2fb,
     gold: 0xffc300, goldD: 0xe09a00, red: 0xff2a3d, redD: 0xc8102c, hat: 0x1b2238,
     wood: 0xa0522d, egg: 0x41e3d9, eggD: 0x0d8f92, white: 0xffffff, black: 0x14121c,
     iris: 0x5b3414, mouth: 0xa8132e, tongue: 0xff6f8a, blush: 0xff8fb0
@@ -69,7 +69,42 @@
     return { P, G, mat, glow, mats };
   }
 
+  /* ---------- мягкая заливка ---------- */
+  // Плавный переход света вместо 4 ступеней: на больших круглых формах ступени читаются как «кольца».
+  function softKit(T, kit) {
+    const ramp = new T.DataTexture(new Uint8Array([105, 105, 105, 255, 165, 165, 165, 255, 220, 220, 220, 255, 255, 255, 255, 255]), 4, 1, T.RGBAFormat);
+    ramp.minFilter = ramp.magFilter = T.LinearFilter; ramp.needsUpdate = true;
+    const mat = (c, o = {}) => kit.mat(c, Object.assign({ gradientMap: ramp }, o));
+    const P = (geo, c, q = {}) => kit.P(geo, c, q.material ? q : Object.assign({}, q, { mo: Object.assign({ gradientMap: ramp }, q.mo || {}) }));
+    return Object.assign({}, kit, { P, mat });
+  }
+
   /* ---------- геометрия ---------- */
+  // Цельная гладкая форма из нескольких эллипсоидов (мягкое объединение), без швов на стыках.
+  // parts: [[cx, cy, cz, rx, ry, rz], ...] относительно center; center должен лежать внутри каждой части.
+  function blob(T, parts, k = .1, w = 48, h = 32) {
+    const geo = new T.SphereGeometry(1, w, h), pos = geo.attributes.position, d = new T.Vector3();
+    const smax = (a, b) => { const t = Math.min(1, Math.max(0, .5 + .5 * (a - b) / k)); return b + (a - b) * t + k * t * (1 - t); };
+    for (let i = 0; i < pos.count; i++) {
+      d.fromBufferAttribute(pos, i).normalize(); let r = 0;
+      parts.forEach(([cx, cy, cz, rx, ry, rz], j) => {
+        const ox = -cx / rx, oy = -cy / ry, oz = -cz / rz, dx = d.x / rx, dy = d.y / ry, dz = d.z / rz;
+        const A = dx * dx + dy * dy + dz * dz, B = 2 * (ox * dx + oy * dy + oz * dz), C = ox * ox + oy * oy + oz * oz - 1;
+        const t = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+        r = j ? smax(r, t) : t;
+      });
+      pos.setXYZ(i, d.x * r, d.y * r, d.z * r);
+    }
+    geo.computeVertexNormals(); weldNormals(geo); return geo;
+  }
+  // Сфера дублирует вершины на шве и полюсах — усредняем нормали, иначе виден шов.
+  function weldNormals(geo) {
+    const p = geo.attributes.position, n = geo.attributes.normal, acc = new Map();
+    const key = i => Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
+    for (let i = 0; i < p.count; i++) { const k = key(i), a = acc.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); acc.set(k, a); }
+    for (let i = 0; i < p.count; i++) { const a = acc.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+    n.needsUpdate = true;
+  }
   // Тело вращения по сглаженному профилю [[r, y], ...] снизу вверх.
   function smoothLathe(T, pts, n = 28, seg = 40) {
     const curve = new T.CatmullRomCurve3(pts.map(([r, y]) => new T.Vector3(r, y, 0)), false, 'centripetal');
@@ -84,6 +119,8 @@
     }
     return 0;
   }
+  // Зуб со скруглённым кончиком: основание в нуле, кончик смотрит вниз (−Y).
+  function toothGeo(T, r, h) { return smoothLathe(T, [[0, -h], [r * .3, -.95 * h], [r * .62, -.75 * h], [r * .92, -.4 * h], [r, 0], [0, 0]], 12, 14); }
   // Каплевидный «гребень»: остриё смотрит по +Y, основание в нуле.
   function spikeGeo(T) { return smoothLathe(T, [[0, 0], [.5, .04], [.62, .25], [.48, .55], [.22, .84], [0, 1]], 16, 18); }
   function eggGeo(T) {
@@ -135,21 +172,47 @@
       g.strokeStyle = 'rgba(110,52,23,.35)'; g.lineWidth = 2;
       for (let i = 0; i < 18; i++) { const y = Math.random() * h; g.beginPath(); g.moveTo(Math.random() * w, y); g.quadraticCurveTo(Math.random() * w, y + 4, Math.random() * w, y); g.stroke(); }
     });
+    // брюшко: складки нарисованы на текстуре (UV сферы: фронт в u = .25, верх в v = 0)
+    const belly = canvasTex(T, 1024, 512, (g, w, h) => {
+      g.fillStyle = '#' + PAL.belly.toString(16).padStart(6, '0'); g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(64,128,214,.55)'; g.lineCap = 'round'; g.lineWidth = 6;
+      [[.27, .085], [.37, .1], [.46, .095]].forEach(([v, span]) => {
+        const cx = .25 * w, y = v * h, dx = span * w;
+        g.beginPath(); g.moveTo(cx - dx, y - 10); g.quadraticCurveTo(cx, y + 14, cx + dx, y - 10); g.stroke();
+      });
+    });
+    // кожа: едва заметные чешуйки и крапинки; рисуется бесшовно (с переносом через края)
+    const skin = canvasTex(T, 256, 256, (g, w, h) => {
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const wrap = (x, y, f) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) f(x + dx, y + dy); };
+      for (let row = 0; row < 12; row++) for (let col = 0; col < 12; col++) {
+        const x = (col + (row % 2) * .5) * w / 12, y = row * h / 12, r = w / 24 * (.8 + rnd() * .3);
+        wrap(x, y, (X, Y) => { g.strokeStyle = 'rgba(40,70,140,.10)'; g.lineWidth = 2; g.beginPath(); g.arc(X, Y, r, .15 * Math.PI, .85 * Math.PI); g.stroke(); });
+      }
+      for (let i = 0; i < 140; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 1 + rnd() * 2.5, light = rnd() < .5;
+        wrap(x, y, (X, Y) => { g.fillStyle = light ? 'rgba(255,255,255,.9)' : 'rgba(30,60,130,.12)'; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); });
+      }
+    });
+    skin.wrapS = skin.wrapT = T.RepeatWrapping; skin.repeat.set(5, 3);
     const egg = canvasTex(T, 256, 128, (g, w, h) => {
       g.fillStyle = '#41e3d9'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#9af5ee';
       [[30, 40, 14], [90, 70, 18], [150, 34, 12], [210, 80, 16], [60, 100, 10], [180, 108, 9], [120, 20, 8], [240, 30, 10]].forEach(([x, y, r]) => { g.beginPath(); g.ellipse(x, y, r * 1.3, r, 0, 0, 7); g.fill(); });
     });
-    return { skull, wood, egg };
+    return { skull, wood, egg, belly, skin };
   }
 
   /* ================= ЗАВР ================= */
   function buildZavr(T, kit, opt = {}) {
     kit = kit || createKit(T);
+    const hatKit = kit; kit = softKit(T, kit);
     const { P, G, mat, glow } = kit, C = Object.assign({}, PAL, opt.palette || {});
     const TX = textures(T), SPK = spikeGeo(T), PI = Math.PI;
     const Z = {};
 
+    const skinM = mat(C.blue, { map: TX.skin }), SK = { material: skinM };
     const dino = G(); Z.dino = dino;
     const hips = G(dino, [0, 1.05, 0]); Z.hips = hips;
 
@@ -157,13 +220,9 @@
     const body = G(hips, [0, .38, 0]); Z.body = body; body.scale.set(.95, 1.1, .85);
     const torsoGeo = smoothLathe(T, [[0, -.95], [.55, -.87], [.9, -.6], [1.02, -.22], [.98, .15], [.86, .5], [.66, .8], [.36, .96], [0, 1.0]]);
     const prof = torsoGeo.userData.profile;
-    P(torsoGeo, C.blue, { parent: body });
+    P(torsoGeo, 0, Object.assign({ parent: body }, SK));
     // светлое брюшко с поперечными складками
-    Z.belly = P(new T.SphereGeometry(1, 32, 22), C.belly, { parent: body, pos: [0, -.12, .74], scale: [.7, .8, .34], outline: 0, shadow: false });
-    [.42, .2, -.02].forEach((y, i) => {
-      const w = .5 - Math.abs(y - .2) * .25;
-      P(new T.TorusGeometry(w, .022, 6, 28, 1.25), C.bellyLine, { parent: body, pos: [0, y + w * .55, 1.02 - i * .005], rot: [-.08, 0, -PI / 2 - .625], scale: [1, .62, 1], outline: 0, shadow: false });
-    });
+    Z.belly = P(new T.SphereGeometry(1, 48, 32), 0xffffff, { parent: body, pos: [0, -.12, .73], scale: [.7, .8, .34], outline: 0, shadow: false, mo: { map: TX.belly } });
     // золотые гребни по спине
     [[.62, .24], [.28, .28], [-.08, .26], [-.42, .2]].forEach(([y, s]) => {
       const r = radiusAt(prof, y);
@@ -173,11 +232,11 @@
     /* пояс-кушак с пряжкой и узлом */
     const sash = G(hips, [0, -.16, 0]);
     { const r = radiusAt(prof, -.5);
-      P(smoothLathe(T, [[r - .03, -.19], [r + .07, -.14], [r + .1, 0], [r + .07, .14], [r - .03, .19]], 12, 56), C.red, { parent: sash, scale: [.95, 1, .85], outline: .03 }); }
-    const buckle = G(sash, [0, 0, .9]); buckle.rotation.x = -.12;
+      P(smoothLathe(T, [[r, -.19], [r + .09, -.15], [r + .13, 0], [r + .09, .15], [r, .19]], 12, 56), C.red, { parent: sash, scale: [.95, 1, .87], outline: .03 }); }
+    const buckle = G(sash, [0, 0, .95]); buckle.rotation.x = -.1;
     P(new T.BoxGeometry(.4, .3, .07), C.gold, { parent: buckle, outline: .05 });
     P(new T.BoxGeometry(.26, .14, .08), C.goldD, { parent: buckle, pos: [0, 0, .01], outline: 0 });
-    const knot = G(sash, [.66, -.02, .6]); knot.rotation.y = .8;
+    const knot = G(sash, [.7, -.02, .63]); knot.rotation.y = .8;
     P(new T.SphereGeometry(.2, 18, 14), C.red, { parent: knot, scale: [1, .85, .8] });
     [[-.08, .3, .8], [.1, -.25, .7]].forEach(([x, r, l]) => {
       const tl = G(knot, [x, -.1, .04]); tl.rotation.z = r;
@@ -188,35 +247,36 @@
     /* ноги: толстые, ступня с тремя белыми когтями */
     Z.legs = [-1, 1].map(s => {
       const g = G(hips, [s * .5, -.5, .05]);
-      P(new T.CapsuleGeometry(.3, .28, 8, 16), C.blue, { parent: g, pos: [0, -.12, 0] });
-      P(new T.SphereGeometry(1, 22, 14), C.blue, { parent: g, pos: [0, -.35, .14], scale: [.36, .2, .46] });
+      P(blob(T, [[0, .2, -.06, .3, .42, .3], [0, -.1, .08, .36, .2, .46]], .08, 36, 24), 0, Object.assign({ parent: g, pos: [0, -.25, .06] }, SK));
       for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(1, 10, 8), C.white, { parent: g, pos: [k * .14, -.4, .55 - Math.abs(k) * .05], scale: [.065, .07, .07], outline: .12 });
       return g;
     });
 
-    /* руки: в левой (−x) ключ, в правой (+x) сундук */
+    /* руки: в правой (+x) сундук */
     Z.arms = [-1, 1].map(s => {
       const g = G(hips, [s * .9, .84, .14]); const up = G(g);
-      P(new T.CapsuleGeometry(.22, .36, 8, 16), C.blue, { parent: up, pos: [0, -.32, 0] });
+      P(blob(T, [[0, .2, -.03, .22, .42, .22], [0, -.18, .03, .24, .23, .24]], .07, 32, 24), 0, Object.assign({ parent: up, pos: [0, -.52, .03] }, SK));
       const hand = G(up, [0, -.7, .06]);
-      P(new T.SphereGeometry(.24, 22, 16), C.blue, { parent: hand, scale: [1, .95, 1] });
-      P(new T.SphereGeometry(.1, 12, 10), C.blue, { parent: hand, pos: [-s * .17, .06, .12], outline: .06 });
+      P(new T.SphereGeometry(.1, 12, 10), 0, Object.assign({ parent: hand, pos: [-s * .17, .06, .12], outline: .06 }, SK));
       for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(.035, 8, 6), C.white, { parent: hand, pos: [k * .09, -.21, .1], outline: .12 });
       g.rotation.z = s * .35; g.userData.s = s; g.userData.hand = hand; return g;
     });
 
-    /* ключ с «клеверным» ушком */
-    const key = G(Z.arms[0].userData.hand, [-.08, -.12, .2]); Z.key = key; key.rotation.z = .4;
+    /* ключ с «клеверным» ушком — висит на кольце на поясе */
+    const ring = G(sash, [-.62, -.17, .7]); ring.rotation.y = -.72;
+    P(new T.TorusGeometry(.07, .022, 8, 20), C.gold, { parent: ring, outline: .08 });
+    const key = G(sash, [-.62, -.36, .74]); Z.key = key; key.rotation.set(0, -.72, .4);
+    const keyIn = G(key); keyIn.rotation.z = -.4; keyIn.scale.setScalar(.9);
     const ext = { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 3, curveSegments: 32 };
     const bow = new T.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 2, r = .19 + .025 * Math.cos(3 * a); bow[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     const hole = new T.Path(); for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 2 + PI / 2, r = .075 + .04 * Math.max(0, Math.cos(3 * (a - PI / 2))); hole[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     bow.holes.push(hole);
     const bowG = new T.ExtrudeGeometry(bow, ext); bowG.translate(0, 0, -.025);
-    P(bowG, C.gold, { parent: key, pos: [0, .2, 0], outline: .05 });
-    P(new T.CylinderGeometry(.045, .045, .55, 12), C.gold, { parent: key, pos: [0, -.15, 0], outline: .08 });
-    P(new T.TorusGeometry(.06, .025, 8, 16), C.gold, { parent: key, pos: [0, .02, 0], rot: [PI / 2, 0, 0], outline: 0 });
-    P(new T.BoxGeometry(.14, .06, .05), C.gold, { parent: key, pos: [.08, -.36, 0], outline: .06 });
-    P(new T.BoxGeometry(.1, .05, .05), C.gold, { parent: key, pos: [.06, -.25, 0], outline: .06 });
+    P(bowG, C.gold, { parent: keyIn, pos: [0, .2, 0], outline: .05 });
+    P(new T.CylinderGeometry(.045, .045, .55, 12), C.gold, { parent: keyIn, pos: [0, -.15, 0], outline: .08 });
+    P(new T.TorusGeometry(.06, .025, 8, 16), C.gold, { parent: keyIn, pos: [0, .02, 0], rot: [PI / 2, 0, 0], outline: 0 });
+    P(new T.BoxGeometry(.14, .06, .05), C.gold, { parent: keyIn, pos: [.08, -.36, 0], outline: .06 });
+    P(new T.BoxGeometry(.1, .05, .05), C.gold, { parent: keyIn, pos: [.06, -.25, 0], outline: .06 });
     Z.keyBase = key.position.clone();
 
     /* сундук с яйцами */
@@ -247,7 +307,7 @@
     let tp = G(hips, [0, -.3, -.62]); Z.tail = [];
     [[.44, 0], [.36, .03], [.28, .08], [.21, .12], [.15, .14]].forEach(([rad, dy], i, arr) => {
       const g = G(tp, i ? [0, dy, -arr[i - 1][0] * 1.15] : [0, 0, 0]);
-      P(new T.SphereGeometry(rad, 22, 16), C.blue, { parent: g, scale: [1, .92, 1.3] });
+      P(new T.SphereGeometry(rad, 22, 16), 0, Object.assign({ parent: g, scale: [1, .92, 1.3] }, SK));
       P(new T.SphereGeometry(rad * .8, 16, 12), C.belly, { parent: g, pos: [0, -rad * .32, 0], scale: [.8, .55, 1.25], outline: 0, shadow: false });
       const s = .32 * rad / .44 + .06; P(SPK, C.gold, { parent: g, pos: [0, rad * .82, -rad * .2], rot: [-.55, 0, 0], scale: [s, s * 1.1, s * .8], outline: .07 });
       Z.tail.push(g); tp = g;
@@ -255,8 +315,8 @@
 
     /* голова */
     const neck = G(hips, [0, 1.28, .12]); Z.neck = neck; const head = G(neck); Z.head = head;
-    P(new T.SphereGeometry(1, 44, 30), C.blue, { parent: head, pos: [0, .62, 0], scale: [.98, .84, .88] });
-    P(new T.SphereGeometry(1, 36, 22), C.blue, { parent: head, pos: [0, .53, .56], scale: [.8, .34, .64] }); // широкая морда
+    // голова с широкой мордой — одна гладкая форма
+    P(blob(T, [[0, 0, 0, .98, .84, .88], [0, -.09, .56, .8, .34, .64]], .12, 64, 44), 0, Object.assign({ parent: head, pos: [0, .62, 0] }, SK));
     [-1, 1].forEach(s => {
       P(new T.SphereGeometry(1, 10, 8), C.black, { parent: head, pos: [s * .18, .7, 1.1], rot: [-.5, 0, 0], scale: [.05, .035, .03], outline: 0, shadow: false });
       P(new T.SphereGeometry(1, 14, 10), C.blush, { parent: head, pos: [s * .64, .5, .66], rot: [0, s * .7, 0], scale: [.15, .08, .05], outline: 0, shadow: false, mo: { transparent: true, opacity: .7 } });
@@ -269,15 +329,15 @@
     // челюсть: всегда чуть приоткрыта — улыбка с зубами
     const jaw = G(head, [0, .27, .28]); Z.jaw = jaw;
     const jl = G(jaw); jl.rotation.x = .34;
-    P(new T.SphereGeometry(1, 30, 18), C.blue, { parent: jl, pos: [0, -.06, .26], scale: [.66, .2, .52] });
+    P(new T.SphereGeometry(1, 30, 18), 0, Object.assign({ parent: jl, pos: [0, -.06, .26], scale: [.66, .2, .52] }, SK));
     P(new T.SphereGeometry(1, 24, 14), C.mouth, { parent: jl, pos: [0, .06, .24], scale: [.56, .17, .44], outline: 0, shadow: false });
     P(new T.SphereGeometry(1, 16, 10), C.tongue, { parent: jl, pos: [0, .1, .4], scale: [.3, .08, .24], outline: 0, shadow: false });
-    [-1, 1].forEach(s => P(new T.ConeGeometry(.045, .12, 8), C.white, { parent: jl, pos: [s * .4, .12, .56], rot: [0, 0, 0], outline: .1 }));
+    [-1, 1].forEach(s => P(toothGeo(T, .045, .1), C.white, { parent: jl, pos: [s * .4, .06, .56], rot: [PI, 0, 0], outline: .1 }));
     [[-.3, C.white, .085], [.3, C.white, .085], [.12, C.gold, .07]].forEach(([x, c, r]) =>
-      P(new T.ConeGeometry(r, .2, 10), c, { parent: head, pos: [x, .23, 1.0 - Math.abs(x) * .3], rot: [PI, 0, 0], outline: .1 }));
+      P(toothGeo(T, r, .17), c, { parent: head, pos: [x, .33, 1.0 - Math.abs(x) * .3], outline: .1 }));
     // большие глаза: белок + карая радужка + зрачок + блик
     Z.eyes = [-1, 1].map(s => {
-      const e = G(head, [s * .33, .86, .66]);
+      const e = G(head, [s * .33, .86, .71]);
       P(new T.SphereGeometry(.27, 28, 20), C.white, { parent: e, scale: [1, 1.15, .75] });
       const pu = G(e, [-s * .02, -.02, .13]);
       P(new T.SphereGeometry(.13, 20, 14), C.iris, { parent: pu, pos: [0, 0, .07], scale: [1, 1.08, .35], outline: 0 });
@@ -286,18 +346,19 @@
       const rg = glow(0xff2a2a, .6, 0, e); rg.position.z = .2; e.userData.rage = rg; e.userData.pupil = pu; return e;
     });
     Z.brows = [-1, 1].map(s => {
-      const b = P(new T.CapsuleGeometry(.075, .3, 6, 12), C.blueD, { parent: head, pos: [s * .34, 1.02, .84], rot: [0, 0, s * .38], scale: [1, 1, .6] });
-      b.geometry.rotateZ(PI / 2); return b;
+      // позицию по Y и наклон задаёт анимация (база y = 1.02), поэтому подъём зашит в геометрию
+      const b = P(new T.CapsuleGeometry(.055, .22, 6, 12), C.blueD, { parent: head, pos: [s * .32, 1.02, .78], rot: [0, 0, s * .3], scale: [1, 1, .6] });
+      b.geometry.rotateZ(PI / 2); b.geometry.translate(0, .17, -.04); return b;
     });
 
     /* треуголка на пружинке */
     const hatP = G(head, [0, 1.3, -.04]); const hat = G(hatP); Z.hat = hat; Z.hatSpring = { x: 0, v: 0, z: 0, vz: 0 };
     hatP.rotation.set(-.1, 0, .07);
-    const hatM = mat(C.hat, { side: T.DoubleSide });
-    P(new T.SphereGeometry(.8, 40, 18, 0, PI * 2, 0, PI / 2), C.hat, { parent: hat, pos: [0, -.02, -.02], scale: [1, 1.08, .94] });
+    const HP = hatKit.P, hatM = hatKit.mat(C.hat, { side: T.DoubleSide });
+    HP(new T.SphereGeometry(.8, 40, 18, 0, PI * 2, 0, PI / 2), C.hat, { parent: hat, pos: [0, -.02, -.02], scale: [1, 1.08, .94] });
     const tc = tricorn(T, .7, 1.32);
-    P(tc.geo, 0, { parent: hat, material: hatM, outline: 0 });
-    P(new T.TubeGeometry(tc.edge, 220, .055, 8, true), C.gold, { parent: hat, outline: 0 });
+    HP(tc.geo, 0, { parent: hat, material: hatM, outline: 0 });
+    HP(new T.TubeGeometry(tc.edge, 220, .055, 8, true), C.gold, { parent: hat, outline: 0 });
     hat.add(new T.Mesh(new T.TubeGeometry(tc.edge, 220, .078, 8, true), new T.MeshBasicMaterial({ color: 0x0e0b22, side: T.BackSide })));
     { // череп с костями на переднем поле
       const a = 0, t = .62, e = .01, p = tc.pos(a, t);
@@ -309,10 +370,10 @@
     }
     { // красное перо
       const fe = G(hat, [-.72, .42, .02]); fe.rotation.set(-.3, 0, .42); fe.scale.setScalar(1.25);
-      P(new T.SphereGeometry(.07, 10, 8), C.gold, { parent: fe, outline: .08 });
+      HP(new T.SphereGeometry(.07, 10, 8), C.gold, { parent: fe, outline: .08 });
       [[0, 0, .62, C.red], [-.08, .3, .5, C.redD], [.08, -.28, .48, C.redD]].forEach(([x, r, l, c]) => {
         const g = G(fe); g.rotation.z = r;
-        P(new T.SphereGeometry(1, 16, 12), c, { parent: g, pos: [x, l * .9, 0], rot: [0, 0, -.25], scale: [.12, l, .06], outline: .06 });
+        HP(new T.SphereGeometry(1, 16, 12), c, { parent: g, pos: [x, l * .9, 0], rot: [0, 0, -.25], scale: [.12, l, .06], outline: .06 });
       });
     }
 
@@ -322,7 +383,7 @@
 
   /* ================= ПОПУГАЙ ================= */
   function buildParrot(T, kit, opt = {}) {
-    kit = kit || createKit(T);
+    kit = softKit(T, kit || createKit(T));
     const { P, G } = kit, PI = Math.PI;
     const RED = 0xe8322e, YEL = 0xffc93a, BLU = 0x1f7fd6, BLU2 = 0x2ea6ff, IVORY = 0xf2ead8, DARK = 0x1d1b26;
     const par = G(); const pbd = G(par); par.scale.setScalar(opt.scale || 1.15);
