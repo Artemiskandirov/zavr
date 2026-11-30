@@ -119,6 +119,13 @@
     }
     return 0;
   }
+  // Изогнутый рог/клюв: тело вращения вдоль +Y, согнутое к +Z на угол bend.
+  function hornGeo(T, r, len, bend) {
+    const geo = smoothLathe(T, [[0, 0], [r, .001], [r * .96, .25 * len], [r * .72, .55 * len], [r * .36, .85 * len], [0, len]], 16, 16);
+    const p = geo.attributes.position, R = len / bend;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i), a = bend * y / len; p.setY(i, (R - z) * Math.sin(a)); p.setZ(i, R - (R - z) * Math.cos(a)); }
+    geo.computeVertexNormals(); weldNormals(geo); return geo;
+  }
   // Зуб со скруглённым кончиком: основание в нуле, кончик смотрит вниз (−Y).
   function toothGeo(T, r, h) { return smoothLathe(T, [[0, -h], [r * .3, -.95 * h], [r * .62, -.75 * h], [r * .92, -.4 * h], [r, 0], [0, 0]], 12, 14); }
   // Каплевидный «гребень»: остриё смотрит по +Y, основание в нуле.
@@ -314,7 +321,7 @@
     });
 
     /* голова */
-    const neck = G(hips, [0, 1.28, .12]); Z.neck = neck; const head = G(neck); Z.head = head;
+    const neck = G(hips, [0, 1.28, .2]); Z.neck = neck; const head = G(neck); Z.head = head;
     // голова с широкой мордой — одна гладкая форма
     P(blob(T, [[0, 0, 0, .98, .84, .88], [0, -.09, .56, .8, .34, .64]], .12, 64, 44), 0, Object.assign({ parent: head, pos: [0, .62, 0] }, SK));
     [-1, 1].forEach(s => {
@@ -328,7 +335,7 @@
     glow(0xffe08a, .4, .5, ear).position.y = -.06;
     // челюсть: всегда чуть приоткрыта — улыбка с зубами
     const jaw = G(head, [0, .27, .28]); Z.jaw = jaw;
-    const jl = G(jaw); jl.rotation.x = .34;
+    const jl = G(jaw); jl.rotation.x = .26;
     P(new T.SphereGeometry(1, 30, 18), 0, Object.assign({ parent: jl, pos: [0, -.06, .26], scale: [.66, .2, .52] }, SK));
     P(new T.SphereGeometry(1, 24, 14), C.mouth, { parent: jl, pos: [0, .06, .24], scale: [.56, .17, .44], outline: 0, shadow: false });
     P(new T.SphereGeometry(1, 16, 10), C.tongue, { parent: jl, pos: [0, .1, .4], scale: [.3, .08, .24], outline: 0, shadow: false });
@@ -377,6 +384,8 @@
       });
     }
 
+    // челюсть у новой модели крупнее: анимация открывает её слабее, чтобы рот не уходил в грудь
+    Z.jawK = .55;
     dino.rotation.y = .1;
     return Z;
   }
@@ -403,10 +412,9 @@
     // пиратская повязка на правом глазу
     P(new T.SphereGeometry(1, 14, 10), DARK, { parent: phd, pos: [-.12, .02, .11], rot: [0, -.6, 0], scale: [.05, .055, .02], outline: 0 });
     // клюв крючком
-    const bk = G(phd, [0, -.01, .15]);
-    P(new T.SphereGeometry(1, 14, 10), IVORY, { parent: bk, pos: [0, .02, .02], scale: [.065, .07, .07], outline: .08 });
-    P(new T.ConeGeometry(.04, .12, 10), IVORY, { parent: bk, pos: [0, -.04, .07], rot: [PI * .85, 0, 0], outline: .1 });
-    P(new T.SphereGeometry(1, 10, 8), DARK, { parent: bk, pos: [0, -.06, .0], scale: [.045, .035, .05], outline: 0 });
+    const bk = G(phd, [0, .0, .12]);
+    P(hornGeo(T, .07, .2, 1.9), IVORY, { parent: bk, rot: [PI / 2 - .25, 0, 0], scale: [1, 1, 1.1], outline: .07 }); // верхний клюв крючком
+    P(hornGeo(T, .045, .08, .5), DARK, { parent: bk, pos: [0, -.045, -.01], rot: [PI / 2 + .35, 0, 0], outline: .08 }); // нижний
     // хохолок
     [[-.25, .09], [0, .12], [.25, .09]].forEach(([r, l]) => P(new T.SphereGeometry(1, 8, 6), RED, { parent: phd, pos: [Math.sin(r) * .08, .17 + l * .5, -.04], rot: [-.5, 0, r], scale: [.025, l, .02], outline: .1 }));
     // крылья: красный — жёлтый — синий
