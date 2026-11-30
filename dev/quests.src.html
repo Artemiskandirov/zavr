@@ -1,16 +1,17 @@
-<title>Квесты с Завром</title>
+<title>Dragon Education — Квесты с Завром</title>
+<meta name="application-name" content="Dragon Education">
+<meta name="description" content="Dragon Education: учебные мини-квесты, приключения с драконом и поединки на знания.">
+<meta name="theme-color" content="#177d73">
+<link rel="icon" href="assets/dragon_greeting.svg" type="image/svg+xml">
 <style>
-@font-face{font-family:"Factor A";src:url(__FONT_R__) format("truetype");font-weight:400;font-display:swap}
-@font-face{font-family:"Factor A";src:url(__FONT_B__) format("truetype");font-weight:700;font-display:swap}
-/* Layout: one Учи.ру «Квесты» screen. A live 3D storm scene with Завр replaces the marathon-goal hero; mini-quest tiles sit on it;
-   the rest of the page follows the real app (special tasks, daily quests, tab bar). Tokens from ui-kit-uchi. */
+/* Dragon Education: learning quests, a live dragon scene, daily challenges and navigation. */
 :root{
-  --p-space-cadet:#2F2F45; --p-bright-pink:#FF6170; --p-majorelle-blue:#634AD6; --p-lime-green:#5FD34C; --p-chili-red:#EA3117;
-  --p-robin-egg-blue:#4CC9C2; --p-anti-flash-white:#F2F3F7; --p-lemonade:#FFCC00; --p-magenta:#F550E0;
-  --background-primary:var(--p-anti-flash-white); --surface:#fff; --content-primary:var(--p-space-cadet); --content-secondary:rgba(47,47,69,.65);
-  --progress-track:rgba(47,47,69,.2); --progress-indicator:var(--p-lime-green); --snackbar:rgba(12,24,33,.95);
+  --p-space-cadet:#203c4b; --p-bright-pink:#e57858; --p-majorelle-blue:#177d73; --p-lime-green:#36bfa4; --p-chili-red:#EA3117;
+  --p-robin-egg-blue:#65cdb7; --p-anti-flash-white:#f0f6f5; --p-lemonade:#FFCC00; --p-magenta:#F550E0;
+  --background-primary:var(--p-anti-flash-white); --surface:#fff; --content-primary:var(--p-space-cadet); --content-secondary:rgba(32,60,75,.65);
+  --progress-track:rgba(32,60,75,.2); --progress-indicator:var(--p-lime-green); --snackbar:rgba(12,24,33,.95);
   --night:#0f1636; --glass:rgba(16,22,56,.55);
-  --ds:"Factor A",Helvetica,Arial,sans-serif;
+  --ds:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
   --sb:44px;
   color-scheme:light;
 }
@@ -50,7 +51,9 @@ h1,h2,h3,h4,p{margin:0}
 .phone.duel .ov.home{opacity:0;transform:translateY(20px);pointer-events:none}
 .phone.duel .ov.home > *{pointer-events:none}
 .phone.duel .shade{opacity:.35}
-.hero-top{position:absolute;top:calc(var(--sb) + 22px);left:20px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.brand-name{position:absolute;top:calc(var(--sb) + 12px);left:20px;z-index:1;color:#a9e6b8;font:700 12px/16px var(--ds);letter-spacing:.1em;text-transform:uppercase;pointer-events:none}
+.phone.duel .brand-name,.phone.cine .brand-name{display:none}
+.hero-top{position:absolute;top:calc(var(--sb) + 42px);left:20px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .left-cap{display:flex;align-items:center;gap:8px;color:rgba(255,255,255,.75);text-transform:uppercase;letter-spacing:.04em;font:700 15px/18px var(--ds)}
 .hero h1{font:700 30px/34px var(--ds);margin-top:8px;text-shadow:0 2px 12px rgba(0,0,0,.35)}
 .icon-btn{width:44px;height:44px;border-radius:16px;display:grid;place-items:center;background:rgba(255,255,255,.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);flex:none}
@@ -178,9 +181,9 @@ h1,h2,h3,h4,p{margin:0}
 .qcard:active{transform:scale(.98)}
 .qcard .ic{width:44px;height:44px;border-radius:13px}
 .qcard h4{font:700 16px/20px var(--ds);margin-bottom:8px;text-wrap:balance}
-.qcard .pb{--progress-track:rgba(47,47,69,.15)}
+.qcard .pb{--progress-track:rgba(32,60,75,.15)}
 .qcard .pb span{color:#fff}
-.qcard .pb.zero span{color:rgba(47,47,69,.35)}
+.qcard .pb.zero span{color:rgba(32,60,75,.35)}
 .qcard .art{width:58px;justify-self:end}
 
 /* tab bar (app icons) */
@@ -195,11 +198,11 @@ h1,h2,h3,h4,p{margin:0}
 @media (max-width:500px){.home-ind{height:calc(8px + env(safe-area-inset-bottom,0px))}.home-ind i{display:none}}
 
 /* sheet (DS BottomSheet) */
-.sheet-wrap{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(47,47,69,0);pointer-events:none;transition:background .25s}
-.sheet-wrap.open{background:rgba(47,47,69,.6);pointer-events:auto}
+.sheet-wrap{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(32,60,75,0);pointer-events:none;transition:background .25s}
+.sheet-wrap.open{background:rgba(32,60,75,.6);pointer-events:auto}
 .sheet{width:100%;border-radius:32px 32px 0 0;background:#fff;color:var(--p-space-cadet);padding:8px 16px calc(24px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .38s cubic-bezier(.32,.72,0,1);box-sizing:border-box}
 .open .sheet{transform:none}
-.grab{width:40px;height:4px;border-radius:2px;background:rgba(47,47,69,.25);margin:0 auto 16px}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(32,60,75,.25);margin:0 auto 16px}
 .sh-head{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;margin-bottom:16px}
 .sh-head img{width:56px;height:56px;border-radius:16px}
 .sh-head p{color:var(--content-secondary);margin-top:4px}
@@ -222,9 +225,10 @@ h1,h2,h3,h4,p{margin:0}
   <div class="statusbar" id="statusbar"><span>17:21</span><span style="display:flex;gap:6px;align-items:center"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg width="27" height="13" viewBox="0 0 27 13" fill="currentColor"><rect x=".5" y=".5" width="23" height="12" rx="4" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="20" height="9" rx="2.5"/><rect x="25" y="4" width="2" height="5" rx="1" opacity=".5"/></svg></span></div>
 
   <div class="scroll" id="scroll">
-    <!-- ======== 3D hero: Завр instead of the marathon goal ======== -->
+    <!-- ======== Dragon Education: dragon quest ======== -->
     <section class="hero" id="hero">
       <canvas id="cv"></canvas>
+      <div class="brand-name">Dragon Education</div>
       <div class="loading" id="loading">Завр поднимается на башню…</div>
       <div class="shade-top"></div><div class="shade"></div>
       <div class="say off" id="say" data-who="ЗАВР"></div>
@@ -271,13 +275,13 @@ h1,h2,h3,h4,p{margin:0}
       </div>
     </section>
 
-    <!-- ======== rest of the screen, as in the app ======== -->
+    <!-- ======== Dragon Education: daily learning ======== -->
     <div class="content">
       <h2 class="sec">Специальные задания</h2>
       <div class="special">
-        <img class="bn" src="__Q_BANNER__" alt="Марафон по программированию 2: участвуй и выиграй MacBook Air">
-        <div class="row"><div><div class="t-h2">Ждём на занятии</div><p>После посещения станешь участником розыгрыша</p></div><img src="__Q_CHEST100__" alt="100 яиц"></div>
-        <div class="pb" style="height:36px;margin:0 6px"><i style="width:60%"></i><span style="font-size:15px">Ждём на занятии</span></div>
+        <img class="bn" src="__Q_BANNER__" alt="Dragon Education — приключения начинаются с любопытства">
+        <div class="row"><div><div class="t-h2">Продолжай учиться</div><p>Решай задания и открывай новые награды</p></div><img src="__Q_CHEST100__" alt="100 яиц"></div>
+        <div class="pb" style="height:36px;margin:0 6px"><i style="width:60%"></i><span style="font-size:15px">Продолжай учиться</span></div>
       </div>
 
       <div class="daily-h">
@@ -289,8 +293,8 @@ h1,h2,h3,h4,p{margin:0}
         <img src="__Q_BOLT_BIG__" alt="15 молний">
       </div>
       <button class="qcard" data-daily="0"><img class="ic" src="__S_MATH__" alt=""><span><h4>Решить 14 заданий в карточках по математике</h4><span class="pb" style="display:block;height:26px"><i style="width:93%" id="d0b"></i><span id="d0p" style="font-size:15px">13 / 14</span></span></span><img class="art" src="__Q_BOLT_SM__" alt="4 молнии"></button>
-      <button class="qcard" data-daily="1"><img class="ic" src="__S_NATURE__" alt=""><span><h4>Решить 3 карточки по окружающему миру</h4><span class="pb zero" style="display:block;height:26px"><i style="width:0%" id="d1b"></i><span id="d1p" style="font-size:15px">0 / 3</span></span></span><img class="art" src="__Q_DINO_HI__" alt=""></button>
-      <button class="qcard"><img class="ic" src="__Q_TARGET__" alt=""><span><h4>Заработать 3 монеты</h4><span class="pb" style="display:block;height:26px"><i style="width:100%"></i><span style="font-size:15px">3 / 3</span></span></span><img class="art" src="__Q_DINO_GIRL__" alt=""></button>
+      <button class="qcard" data-daily="1"><img class="ic" src="__S_NATURE__" alt=""><span><h4>Решить 3 карточки по окружающему миру</h4><span class="pb zero" style="display:block;height:26px"><i style="width:0%" id="d1b"></i><span id="d1p" style="font-size:15px">0 / 3</span></span></span><img class="art" src="__Q_DRAGON_GREETING__" alt=""></button>
+      <button class="qcard"><img class="ic" src="__Q_TARGET__" alt=""><span><h4>Заработать 3 монеты</h4><span class="pb" style="display:block;height:26px"><i style="width:100%"></i><span style="font-size:15px">3 / 3</span></span></span><img class="art" src="__Q_DRAGON_REWARD__" alt=""></button>
     </div>
   </div>
 
@@ -308,7 +312,7 @@ h1,h2,h3,h4,p{margin:0}
   <div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
   <div class="snack" id="snack"><img class="egg-i" src="__EGG__" alt=""><span id="snackT"></span></div>
 </div>
-<div class="side-note"><b>Квесты с Завром</b>Зелёный блок «Цель марафона» заменён живой 3D-сценой.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol></div>
+<div class="side-note"><b>Dragon Education</b>Учебные приключения с Завром: решай задания, открывай награды и побеждай в поединках.<ol><li>Тапни по Завру — он ответит</li><li>Мини-квесты по предметам ослабляют его HP</li><li>«Сразиться 1 на 1» — бой в три фазы</li><li>Кнопка с динамиком — звук и озвучка</li></ol></div>
 </div>
 
 <script>window.VOICE=__VOICE_MAP__;</script>
@@ -327,9 +331,9 @@ const MINI=[
  {id:'math',n:'Математика',sub:'Карточки',img:'__S_MATH__',done:3,total:3},
  {id:'russian',n:'Русский язык',sub:'Словарные слова',img:'__S_RUSSIAN__',done:3,total:3},
  {id:'nature',n:'Окружающий мир',sub:'Природные зоны',img:'__S_NATURE__',done:3,total:3},
- {id:'english',n:'Английский',sub:'Try\'n\'Try',img:'__S_ENGLISH__',done:2,total:3},
+ {id:'english',n:'Английский',sub:'Слова и выражения',img:'__S_ENGLISH__',done:2,total:3},
  {id:'it',n:'Информатика',sub:'Алгоритмы',img:'__S_PROGRAMMING__',done:0,total:3},
- {id:'course',n:'Курс «Логика»',sub:'Пробный урок',img:'__Q_FOX__',done:0,total:4},
+ {id:'course',n:'Курс «Логика»',sub:'Пробный урок',img:'__Q_LOGIC__',done:0,total:4},
  {id:'chess',n:'Шахматы',sub:'Как ходят фигуры',img:'__Q_CHESS__',done:1,total:5}];
 const MQ={english:[['Как по-английски «кошка»?',['cat','dog','fish'],0],['«Apple» — это…',['яблоко','груша','апельсин'],0],['Выбери цвет',['red','run','big'],0],['«Big» — это…',['большой','маленький','быстрый'],0]],
  it:[['Сколько бит в одном байте?',['8','10','2'],0],['Что делает цикл?',['повторяет команды','удаляет файлы','рисует'],0],['Робот: 2 шага вперёд, 1 назад. Где он?',['на 1 шаг впереди','на старте','на 3 шага впереди'],0]],
@@ -460,7 +464,7 @@ $$('.sndBtn').forEach(b=>b.onclick=()=>{SND.on=!SND.on;app.classList.toggle('mut
 let tt;function toast(t){$('#snackT').textContent=t;const el=$('#snack');el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2600)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-toast]');if(b)toast(b.dataset.toast+' — в этой демке не открывается')});
 function renderTiles(){
-  $('#tiles').innerHTML=MINI.map(m=>{const done=m.done>=m.total;return`<button class="tile ${done?'done':''}" data-mini="${m.id}" aria-label="${m.n}: ${m.done} из ${m.total}"><img src="${m.img}" alt=""><span class="count">${m.done} / ${m.total}</span>${done?'<span class="ok"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#5FD34C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10.5 4 4 8-9"/></svg></span>':''}</button>`}).join('');
+  $('#tiles').innerHTML=MINI.map(m=>{const done=m.done>=m.total;return`<button class="tile ${done?'done':''}" data-mini="${m.id}" aria-label="${m.n}: ${m.done} из ${m.total}"><img src="${m.img}" alt=""><span class="count">${m.done} / ${m.total}</span>${done?'<span class="ok"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#36bfa4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10.5 4 4 8-9"/></svg></span>':''}</button>`}).join('');
   const n=MINI.filter(m=>m.done>=m.total).length;
   $('#goalB').style.width=(n/7*100)+'%';$('#goalP').textContent=`${n} / 7`;
   $('#goalT').textContent=n>=7?'Завр ослаблен! Время для боя':'Выполни все мини-квесты — ослабь Завра';
@@ -907,7 +911,7 @@ $('#chestBtn').onclick=()=>{ac();if(SND.on&&!SND.loops.rain){startRain();MUS.sta
 /* ================= DUEL ================= */
 const PH=[{n:'Сложение и вычитание',k:'add',timer:15},{n:'Умножение',k:'mul',timer:11,sub:'Завр разозлился и прячется за сундуком!'},{n:'Деление и выражения',k:'mix',timer:8,sub:'Ярость Завра! На ответ 8 секунд'}];
 const D={on:false};const DMG=8,FAST_MS=4000;
-const HEART='<svg viewBox="0 0 24 24"><path fill="#FF6170" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z"/></svg>';
+const HEART='<svg viewBox="0 0 24 24"><path fill="#e57858" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z"/></svg>';
 function phaseOf(hp){return hp>66?0:hp>33?1:2}
 function genQ(k){let a,b,c,ans,txt,full=false;const r=Math.random();
   if(k==='add'){if(r<.35){a=rnd(27,68);b=rnd(15,49);if((a%10)+(b%10)<10)b+=10-(b%10)+rnd(1,4);ans=a+b;txt=`${a} + ${b}`}
