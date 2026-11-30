@@ -21,7 +21,7 @@
     blue: 0x0661e6, blue2: 0x2ea6ff, blueD: 0x0838a8, belly: 0xa6d2fb,
     gold: 0xffc300, goldD: 0xe09a00, red: 0xff2a3d, redD: 0xc8102c, hat: 0x1b2238,
     wood: 0xa0522d, egg: 0x41e3d9, eggD: 0x0d8f92, white: 0xffffff, black: 0x14121c,
-    iris: 0x5b3414, mouth: 0xa8132e, tongue: 0xff6f8a, blush: 0xff8fb0
+    iris: 0x16152a, mouth: 0xb3203a, tongue: 0xff6f8a, blush: 0xff8fb0
   };
 
   function canvasTex(T, w, h, draw) {
@@ -129,7 +129,7 @@
   // Зуб со скруглённым кончиком: основание в нуле, кончик смотрит вниз (−Y).
   function toothGeo(T, r, h) { return smoothLathe(T, [[0, -h], [r * .3, -.95 * h], [r * .62, -.75 * h], [r * .92, -.4 * h], [r, 0], [0, 0]], 12, 14); }
   // Каплевидный «гребень»: остриё смотрит по +Y, основание в нуле.
-  function spikeGeo(T) { return smoothLathe(T, [[0, 0], [.5, .04], [.62, .25], [.48, .55], [.22, .84], [0, 1]], 16, 18); }
+  function spikeGeo(T) { return smoothLathe(T, [[0, 0], [.56, .04], [.72, .28], [.64, .58], [.36, .86], [0, .96]], 18, 22); }
   function eggGeo(T) {
     const pts = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI, y = -Math.cos(a); pts.push(new T.Vector2(Math.sin(a) * (1 - .18 * Math.max(0, y)) * .5, y * .66)); }
     return new T.LatheGeometry(pts, 24);
@@ -244,11 +244,11 @@
     const prof = torsoGeo.userData.profile;
     P(torsoGeo, 0, Object.assign({ parent: body }, SK));
     // светлое брюшко с поперечными складками
-    Z.belly = P(new T.SphereGeometry(1, 48, 32), 0xffffff, { parent: body, pos: [0, -.12, .73], scale: [.7, .8, .34], outline: 0, shadow: false, mo: { map: TX.belly } });
+    Z.belly = P(new T.SphereGeometry(1, 48, 32), 0xffffff, { parent: body, pos: [0, -.14, .72], scale: [.74, .84, .36], outline: 0, shadow: false, mo: { map: TX.belly } });
     // золотые гребни по спине
-    [[.62, .24], [.28, .28], [-.08, .26], [-.42, .2]].forEach(([y, s]) => {
+    [[.6, .3], [.26, .33], [-.1, .31], [-.44, .25]].forEach(([y, s]) => {
       const r = radiusAt(prof, y);
-      P(SPK, C.gold, { parent: body, pos: [0, y, -r + .05], rot: [-1.15 - y * .3, 0, 0], scale: [s, s * 1.05, s * .8], outline: .06 });
+      P(SPK, C.gold, { parent: body, pos: [0, y, -r + .07], rot: [-1.3 - y * .25, 0, 0], scale: [s, s, s * .9], outline: .06 });
     });
 
     /* пояс-кушак с пряжкой и узлом */
@@ -266,43 +266,51 @@
       P(new T.BoxGeometry(.22, .035, .08), C.gold, { parent: tl, pos: [0, -.4 * l - .02, 0], outline: 0 });
     });
 
-    /* ноги: толстые, ступня с тремя белыми когтями */
+    /* ноги: толстые, большая ступня с тремя белыми когтями */
     Z.legs = [-1, 1].map(s => {
       const g = G(hips, [s * .5, -.5, .05]);
-      P(blob(T, [[0, .2, -.06, .3, .42, .3], [0, -.1, .08, .36, .2, .46]], .08, 36, 24), 0, Object.assign({ parent: g, pos: [0, -.25, .06] }, SK));
-      for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(1, 10, 8), C.white, { parent: g, pos: [k * .14, -.4, .55 - Math.abs(k) * .05], scale: [.065, .07, .07], outline: .12 });
+      P(blob(T, [[0, .2, -.06, .32, .42, .32], [0, -.1, .1, .4, .22, .52]], .08, 36, 24), 0, Object.assign({ parent: g, pos: [0, -.25, .06] }, SK));
+      for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(1, 14, 10), C.white, { parent: g, pos: [k * .15, -.42, .62 - Math.abs(k) * .06], scale: [.085, .08, .09], outline: .1 });
       return g;
     });
 
-    /* руки: в правой (+x) сундук */
+    /* руки согнуты в локте: левая (−x) держит ключ у груди, правая (+x) — сундук на ладони */
+    const hold = (parent, pos) => { // точка хвата с осями, выровненными по миру (ключ стоит вертикально, сундук ровно)
+      const g = G(parent, pos); dino.updateMatrixWorld(true);
+      const q = new T.Quaternion(); parent.getWorldQuaternion(q); g.quaternion.copy(q.invert()); return g;
+    };
     Z.arms = [-1, 1].map(s => {
-      const g = G(hips, [s * .9, .84, .14]); const up = G(g);
-      P(blob(T, [[0, .2, -.03, .22, .42, .22], [0, -.18, .03, .24, .23, .24]], .07, 32, 24), 0, Object.assign({ parent: up, pos: [0, -.52, .03] }, SK));
-      const hand = G(up, [0, -.7, .06]);
-      P(new T.SphereGeometry(.1, 12, 10), 0, Object.assign({ parent: hand, pos: [-s * .17, .06, .12], outline: .06 }, SK));
-      for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(.035, 8, 6), C.white, { parent: hand, pos: [k * .09, -.21, .1], outline: .12 });
-      g.rotation.z = s * .35; g.userData.s = s; g.userData.hand = hand; return g;
+      const g = G(hips, [s * .92, .86, .14]); g.rotation.z = s * .35; g.userData.s = s;
+      const up = G(g);
+      P(blob(T, [[0, .12, 0, .25, .3, .25], [0, -.2, .02, .23, .24, .23]], .07, 32, 24), 0, Object.assign({ parent: up, pos: [0, -.26, 0] }, SK));
+      const elbow = G(up, [0, -.5, .02]); elbow.rotation.set(s < 0 ? -1.95 : -1.2, 0, -s * (s < 0 ? .55 : .4));
+      P(blob(T, [[0, .02, 0, .2, .2, .2], [0, -.26, 0, .19, .26, .19]], .07, 32, 24), 0, Object.assign({ parent: elbow, pos: [0, -.04, 0] }, SK));
+      const hand = G(elbow, [0, -.42, 0]);
+      P(new T.SphereGeometry(.23, 22, 16), 0, Object.assign({ parent: hand, scale: [1, .92, 1] }, SK));
+      for (let k = -1; k <= 1; k++) P(new T.SphereGeometry(.075, 12, 10), 0, Object.assign({ parent: hand, pos: [k * .1, -.12, .15], outline: .08 }, SK));
+      P(new T.SphereGeometry(.09, 12, 10), 0, Object.assign({ parent: hand, pos: [-s * .17, .06, .1], outline: .08 }, SK));
+      g.userData.hand = hand; return g;
     });
 
-    /* ключ с «клеверным» ушком — висит на кольце на поясе */
-    const ring = G(sash, [-.62, -.17, .7]); ring.rotation.y = -.72;
-    P(new T.TorusGeometry(.07, .022, 8, 20), C.gold, { parent: ring, outline: .08 });
-    const key = G(sash, [-.62, -.36, .74]); Z.key = key; key.rotation.set(0, -.72, .4);
-    const keyIn = G(key); keyIn.rotation.z = -.4; keyIn.scale.setScalar(.9);
+    /* ключ с «клеверным» ушком — стоит вертикально в левом кулаке */
+    const keyHold = hold(Z.arms[0].userData.hand, [0, .02, .1]);
+    const key = G(keyHold, [0, .1, 0]); Z.key = key; key.rotation.z = .4; // анимация «подбросить» крутит rotation.z от базы .4
+    const keyIn = G(key); keyIn.rotation.z = -.4; keyIn.scale.setScalar(1.05);
     const ext = { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 3, curveSegments: 32 };
     const bow = new T.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 2, r = .19 + .025 * Math.cos(3 * a); bow[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     const hole = new T.Path(); for (let i = 0; i <= 64; i++) { const a = i / 64 * PI * 2 + PI / 2, r = .075 + .04 * Math.max(0, Math.cos(3 * (a - PI / 2))); hole[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     bow.holes.push(hole);
     const bowG = new T.ExtrudeGeometry(bow, ext); bowG.translate(0, 0, -.025);
-    P(bowG, C.gold, { parent: keyIn, pos: [0, .2, 0], outline: .05 });
-    P(new T.CylinderGeometry(.045, .045, .55, 12), C.gold, { parent: keyIn, pos: [0, -.15, 0], outline: .08 });
-    P(new T.TorusGeometry(.06, .025, 8, 16), C.gold, { parent: keyIn, pos: [0, .02, 0], rot: [PI / 2, 0, 0], outline: 0 });
-    P(new T.BoxGeometry(.14, .06, .05), C.gold, { parent: keyIn, pos: [.08, -.36, 0], outline: .06 });
-    P(new T.BoxGeometry(.1, .05, .05), C.gold, { parent: keyIn, pos: [.06, -.25, 0], outline: .06 });
+    P(bowG, C.gold, { parent: keyIn, pos: [0, .42, 0], outline: .05 });
+    P(new T.CylinderGeometry(.045, .045, .62, 12), C.gold, { parent: keyIn, pos: [0, .0, 0], outline: .08 });
+    P(new T.TorusGeometry(.06, .025, 8, 16), C.gold, { parent: keyIn, pos: [0, .24, 0], rot: [PI / 2, 0, 0], outline: 0 });
+    P(new T.BoxGeometry(.14, .06, .05), C.gold, { parent: keyIn, pos: [.08, -.24, 0], outline: .06 });
+    P(new T.BoxGeometry(.1, .05, .05), C.gold, { parent: keyIn, pos: [.06, -.13, 0], outline: .06 });
     Z.keyBase = key.position.clone();
 
-    /* сундук с яйцами */
-    const chest = G(Z.arms[1].userData.hand, [.36, -.04, .16]); Z.chest = chest;
+    /* сундук с яйцами — лежит на правой ладони */
+    const chestHold = hold(Z.arms[1].userData.hand, [0, 0, 0]);
+    const chest = G(chestHold, [.05, .4, .05]); Z.chest = chest; chest.rotation.y = -.25;
     const woodM = mat(0xffffff, { map: TX.wood });
     P(new T.BoxGeometry(.8, .42, .54), 0, { parent: chest, material: woodM, outline: .03 });
     [-.32, .32].forEach(x => P(new T.BoxGeometry(.08, .44, .56), C.gold, { parent: chest, pos: [x, 0, 0], outline: .03 }));
@@ -317,52 +325,51 @@
     P(new T.CylinderGeometry(.025, .025, .02, 10), C.black, { parent: chest, pos: [0, .18, .32], rot: [PI / 2, 0, 0], outline: 0 });
     P(new T.BoxGeometry(.02, .05, .02), C.black, { parent: chest, pos: [0, .14, .32], outline: 0 });
 
-    /* хвост: толстый, кончик загнут вверх, с гребнями */
-    let tp = G(hips, [0, -.3, -.62]); Z.tail = [];
-    [[.44, 0], [.36, .03], [.28, .08], [.21, .12], [.15, .14]].forEach(([rad, dy], i, arr) => {
-      const g = G(tp, i ? [0, dy, -arr[i - 1][0] * 1.15] : [0, 0, 0]);
-      P(new T.SphereGeometry(rad, 22, 16), 0, Object.assign({ parent: g, scale: [1, .92, 1.3] }, SK));
-      P(new T.SphereGeometry(rad * .8, 16, 12), C.belly, { parent: g, pos: [0, -rad * .32, 0], scale: [.8, .55, 1.25], outline: 0, shadow: false });
-      const s = .32 * rad / .44 + .06; P(SPK, C.gold, { parent: g, pos: [0, rad * .82, -rad * .2], rot: [-.55, 0, 0], scale: [s, s * 1.1, s * .8], outline: .07 });
+    /* хвост: толстый у основания, кончик загнут вверх, золотые шишки сверху, светлое брюхо снизу */
+    let tp = G(hips, [0, -.32, -.6]); Z.tail = [];
+    [[.5, 0], [.42, .05], [.34, .12], [.26, .2], [.19, .27]].forEach(([rad, dy], i, arr) => {
+      const g = G(tp, i ? [0, dy, -arr[i - 1][0] * 1.1] : [0, 0, 0]);
+      P(new T.SphereGeometry(rad, 24, 18), 0, Object.assign({ parent: g, scale: [1, .9, 1.3] }, SK));
+      P(new T.SphereGeometry(rad * .8, 16, 12), C.belly, { parent: g, pos: [0, -rad * .34, 0], scale: [.8, .55, 1.25], outline: 0, shadow: false });
+      const k = .3 * rad / .5 + .05; P(SPK, C.gold, { parent: g, pos: [0, rad * .78, -rad * .15], rot: [-.7, 0, 0], scale: [k, k, k * .9], outline: .07 });
       Z.tail.push(g); tp = g;
     });
 
-    /* голова */
-    const neck = G(hips, [0, 1.28, .2]); Z.neck = neck; const head = G(neck); Z.head = head;
-    // голова с широкой мордой — одна гладкая форма
-    P(blob(T, [[0, 0, 0, .98, .84, .88], [0, -.09, .56, .8, .34, .64]], .12, 64, 44), 0, Object.assign({ parent: head, pos: [0, .62, 0] }, SK));
+    /* голова: круглый череп и длинная широкая морда — одна гладкая форма */
+    const neck = G(hips, [0, 1.28, .18]); Z.neck = neck; const head = G(neck); Z.head = head;
+    P(blob(T, [[0, 0, 0, 1.0, .86, .88], [0, -.03, .62, .74, .3, .7]], .14, 64, 44), 0, Object.assign({ parent: head, pos: [0, .62, 0] }, SK));
     [-1, 1].forEach(s => {
-      P(new T.SphereGeometry(1, 10, 8), C.black, { parent: head, pos: [s * .18, .7, 1.1], rot: [-.5, 0, 0], scale: [.05, .035, .03], outline: 0, shadow: false });
-      P(new T.SphereGeometry(1, 14, 10), C.blush, { parent: head, pos: [s * .64, .5, .66], rot: [0, s * .7, 0], scale: [.15, .08, .05], outline: 0, shadow: false, mo: { transparent: true, opacity: .7 } });
+      P(new T.SphereGeometry(1, 10, 8), C.black, { parent: head, pos: [s * .17, .86, 1.2], rot: [-.8, 0, 0], scale: [.055, .04, .03], outline: 0, shadow: false });
+      P(new T.SphereGeometry(1, 14, 10), C.blush, { parent: head, pos: [s * .66, .56, .66], rot: [0, s * .75, 0], scale: [.15, .09, .05], outline: 0, shadow: false, mo: { transparent: true, opacity: .75 } });
     });
     // серьга-кольцо слева у Завра (справа на экране)
-    const ear = G(head, [.94, .42, .16]); ear.rotation.set(0, PI / 2 - .3, 0);
-    P(new T.SphereGeometry(.045, 10, 8), C.gold, { parent: ear, pos: [0, .07, 0], outline: .1 });
-    P(new T.TorusGeometry(.12, .035, 10, 26), C.gold, { parent: ear, pos: [0, -.06, 0], outline: .06 });
-    glow(0xffe08a, .4, .5, ear).position.y = -.06;
-    // челюсть: всегда чуть приоткрыта — улыбка с зубами
-    const jaw = G(head, [0, .27, .28]); Z.jaw = jaw;
-    const jl = G(jaw); jl.rotation.x = .26;
-    P(new T.SphereGeometry(1, 30, 18), 0, Object.assign({ parent: jl, pos: [0, -.06, .26], scale: [.66, .2, .52] }, SK));
-    P(new T.SphereGeometry(1, 24, 14), C.mouth, { parent: jl, pos: [0, .06, .24], scale: [.56, .17, .44], outline: 0, shadow: false });
-    P(new T.SphereGeometry(1, 16, 10), C.tongue, { parent: jl, pos: [0, .1, .4], scale: [.3, .08, .24], outline: 0, shadow: false });
-    [-1, 1].forEach(s => P(toothGeo(T, .045, .1), C.white, { parent: jl, pos: [s * .4, .06, .56], rot: [PI, 0, 0], outline: .1 }));
-    [[-.3, C.white, .085], [.3, C.white, .085], [.12, C.gold, .07]].forEach(([x, c, r]) =>
-      P(toothGeo(T, r, .17), c, { parent: head, pos: [x, .33, 1.0 - Math.abs(x) * .3], outline: .1 }));
-    // большие глаза: белок + карая радужка + зрачок + блик
+    const ear = G(head, [.97, .45, .1]); ear.rotation.set(0, PI / 2 - .3, 0);
+    P(new T.SphereGeometry(.05, 10, 8), C.gold, { parent: ear, pos: [0, .08, 0], outline: .1 });
+    P(new T.TorusGeometry(.14, .04, 10, 28), C.gold, { parent: ear, pos: [0, -.07, 0], outline: .06 });
+    glow(0xffe08a, .45, .5, ear).position.y = -.07;
+    // пасть открыта буквой «D»: под мордой — большая нижняя челюсть, язык, клыки по углам и золотой зуб
+    const jaw = G(head, [0, .31, .24]); Z.jaw = jaw;
+    const jl = G(jaw); jl.rotation.x = .5;
+    P(blob(T, [[0, 0, 0, .64, .22, .58], [0, .02, .3, .5, .16, .36]], .08, 40, 28), 0, Object.assign({ parent: jl, pos: [0, -.08, .34] }, SK));
+    P(new T.SphereGeometry(1, 28, 16), C.mouth, { parent: jl, pos: [0, .07, .3], scale: [.56, .16, .48], outline: 0, shadow: false });
+    P(new T.SphereGeometry(1, 20, 12), C.tongue, { parent: jl, pos: [0, .12, .48], scale: [.34, .09, .3], outline: 0, shadow: false });
+    [-1, 1].forEach(s => P(toothGeo(T, .05, .1), C.white, { parent: jl, pos: [s * .42, .08, .66], rot: [PI, 0, 0], outline: .1 }));
+    [[-.4, C.white, .085], [.4, C.white, .085], [.14, C.gold, .07]].forEach(([x, c, r]) =>
+      P(toothGeo(T, r, .19), c, { parent: head, pos: [x, .38 - (Math.abs(x) > .3 ? 0 : .02), 1.1 - Math.abs(x) * .34], outline: .1 }));
+    // большие глаза: белок, крупный тёмный зрачок, блик
     Z.eyes = [-1, 1].map(s => {
-      const e = G(head, [s * .33, .86, .71]);
-      P(new T.SphereGeometry(.27, 28, 20), C.white, { parent: e, scale: [1, 1.15, .75] });
+      const e = G(head, [s * .31, .92, .72]);
+      P(new T.SphereGeometry(.3, 28, 20), C.white, { parent: e, scale: [1, 1.12, .72] });
       const pu = G(e, [-s * .02, -.02, .13]);
-      P(new T.SphereGeometry(.13, 20, 14), C.iris, { parent: pu, pos: [0, 0, .07], scale: [1, 1.08, .35], outline: 0 });
-      P(new T.SphereGeometry(.08, 16, 10), C.black, { parent: pu, pos: [0, 0, .1], scale: [1, 1.08, .35], outline: 0 });
-      P(new T.SphereGeometry(.035, 8, 6), C.white, { parent: pu, pos: [.04, .05, .13], outline: 0, shadow: false });
+      P(new T.SphereGeometry(.15, 20, 14), C.iris, { parent: pu, pos: [0, 0, .09], scale: [1, 1.1, .35], outline: 0 });
+      P(new T.SphereGeometry(.05, 10, 8), C.white, { parent: pu, pos: [.05, .06, .14], outline: 0, shadow: false });
+      P(new T.SphereGeometry(.022, 8, 6), C.white, { parent: pu, pos: [-.05, -.05, .14], outline: 0, shadow: false });
       const rg = glow(0xff2a2a, .6, 0, e); rg.position.z = .2; e.userData.rage = rg; e.userData.pupil = pu; return e;
     });
     Z.brows = [-1, 1].map(s => {
       // позицию по Y и наклон задаёт анимация (база y = 1.02), поэтому подъём зашит в геометрию
-      const b = P(new T.CapsuleGeometry(.055, .22, 6, 12), C.blueD, { parent: head, pos: [s * .32, 1.02, .78], rot: [0, 0, s * .3], scale: [1, 1, .6] });
-      b.geometry.rotateZ(PI / 2); b.geometry.translate(0, .17, -.04); return b;
+      const b = P(new T.CapsuleGeometry(.07, .26, 6, 12), C.blueD, { parent: head, pos: [s * .31, 1.02, .8], rot: [0, 0, s * .3], scale: [1, 1, .6] });
+      b.geometry.rotateZ(PI / 2); b.geometry.translate(0, .23, -.02); return b;
     });
 
     /* треуголка на пружинке */
@@ -397,156 +404,6 @@
     return Z;
   }
 
-
-  /* ================= ЗАВР ИЗ MESHY ================= */
-  // Модель Meshy, облегчённая и раскрашенная проекцией референсов (dev/meshy). Скелет и веса вершин
-  // строятся здесь по зонам модели; кости называются как части процедурного Завра, поэтому
-  // вся анимация страницы (дыхание, голова, руки, хвост, рот, шляпа, крышка сундука, ключ) работает без изменений.
-  function loadMeshy(url) {
-    return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(b => {
-      const jl = new DataView(b).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 20, jl))), bin = 20 + jl + 8;
-      const CT = { 5126: Float32Array, 5125: Uint32Array, 5121: Uint8Array, 5120: Int8Array }, N = { SCALAR: 1, VEC3: 3, VEC4: 4 };
-      const acc = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], C = CT[a.componentType]; return new C(b, bin + (v.byteOffset || 0) + (a.byteOffset || 0), a.count * N[a.type]); };
-      const p = j.meshes[0].primitives[0];
-      return { pos: acc(p.attributes.POSITION), nor: acc(p.attributes.NORMAL), col: acc(p.attributes.COLOR_0), index: acc(p.indices) };
-    });
-  }
-
-  function buildZavrMeshy(T, kit, data) {
-    kit = softKit(T, kit || createKit(T));
-    const { G, glow } = kit, C = PAL, TX = textures(T), PI = Math.PI, Z = {};
-    const S = 2.35, OY = .952; // единицы Meshy → сцена: рост ~4.5, ступни на y = 0
-    const M = data.pos, n = M.length / 3, CL = data.col;
-    const W = (x, y, z) => new T.Vector3(x * S, (y + OY) * S, z * S);
-    const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-    /* кости: те же имена и смысл, что у процедурной модели */
-    const dino = G(); Z.dino = dino; const bones = [];
-    const bone = (parent, wp, rot, scale) => {
-      const b = new T.Bone(); if (rot) b.rotation.set(...rot); if (scale) b.scale.set(...scale);
-      parent.add(b); parent.updateMatrixWorld(true); b.position.copy(parent.worldToLocal(wp.clone())); b.updateMatrixWorld(true);
-      bones.push(b); return b;
-    };
-    const hips = bone(dino, new T.Vector3(0, 1.05, 0)); Z.hips = hips;
-    Z.body = bone(hips, W(0, -.3, 0), null, [.95, 1.1, .85]);
-    Z.legs = [-1, 1].map(s => bone(hips, W(s * .2, -.62, .05)));
-    Z.tail = []; let tp = hips; [-.3, -.42, -.53].forEach(z => { tp = bone(tp, W(0, -.55 - (z + .3) * .4, z), [-.1, 0, 0]); Z.tail.push(tp); });
-    const browY = (.402 + .422) / 2, headW = W(0, browY, .1).sub(new T.Vector3(0, 1.02, 0)); // брови в голове на y = 1.02, как ждёт анимация
-    Z.neck = bone(hips, headW); Z.head = bone(Z.neck, headW);
-    Z.jaw = bone(Z.head, W(0, .05, .15));
-    Z.eyes = [[-.125, .325, .45], [.17, .327, .40]].map(([x, y, z]) => {
-      const e = bone(Z.head, W(x, y, z)); const pu = new T.Object3D(); e.add(pu); e.userData.pupil = pu;
-      const rg = glow(0xff2a2a, .6, 0, e); rg.position.z = .2; e.userData.rage = rg; return e;
-    });
-    Z.brows = [[-.154, .396, -1], [.177, .39, 1]].map(([x, z, s]) => bone(Z.head, W(x, browY, z), [0, 0, s * .38]));
-    // шляпа, руки, ноги и ключ управляются «ручками» (proxy): анимация страницы крутит их как у процедурной
-    // модели, а sync() переносит движение на кости с меньшей амплитудой — цельная модель Meshy не рвётся
-    const hatP = bone(Z.head, W(0, .5, .05)), hatB = bone(hatP, W(0, .5, .05)); Z.hatSpring = { x: 0, v: 0, z: 0, vz: 0 };
-    const armB = [-1, 1].map(s => bone(hips, W(s * .3, -.02, .18), [0, 0, s * .35]));
-    const keyB = bone(armB[0], W(-.53, -.15, .43), [0, 0, .4]);
-    Z.chest = bone(armB[1], W(.43, -.12, .38)); Z.lid = bone(Z.chest, W(.43, -.12, .22));
-    const legB = Z.legs; // кости ног
-    const proxy = (b, extra) => { const o = new T.Object3D(); o.position.copy(b.position); o.rotation.copy(b.rotation); return Object.assign(o, extra || {}); };
-    Z.hat = proxy(hatB); Z.key = proxy(keyB); Z.keyBase = keyB.position.clone();
-    Z.arms = armB.map((b, k) => { const o = proxy(b); o.userData.s = k ? 1 : -1; o.userData.hand = b; return o; });
-    Z.legs = legB.map(b => proxy(b));
-    bones.forEach((b, i) => { b.userData.i = i; });
-    Z.sync = () => {
-      const AK = .4, LK = .5;
-      Z.arms.forEach((o, k) => { const b = armB[k], s = o.userData.s; b.rotation.set(o.rotation.x * AK, o.rotation.y * AK, s * .35 + (o.rotation.z - s * .35) * AK); });
-      Z.legs.forEach((o, k) => legB[k].rotation.set(o.rotation.x * LK, o.rotation.y * LK, o.rotation.z * LK));
-      hatB.position.y = Z.hat.position.y * .14; hatB.rotation.set(Math.sin(Z.hat.rotation.x) * .35, 0, Z.hat.rotation.z); // сальто → покачивание
-      keyB.position.copy(Z.keyBase).addScaledVector(Z.key.position.clone().sub(Z.keyBase), .3); keyB.rotation.z = .4 + Math.sin(Z.key.rotation.z - .4) * .5;
-    };
-
-    /* зоны и веса вершин */
-    const RIG = new Uint8Array(n), rigBone = [null, hatB, keyB, Z.chest, Z.lid]; // 0 мягкая зона, 1 шляпа, 2 ключ, 3 сундук, 4 крышка
-    const TAP = new Uint8Array(n); // 0 тело, 1 шляпа, 2 сундук, 3 хвост, 4 пузо
-    const softI = new Uint16Array(n * 4), softW = new Float32Array(n * 4);
-    const near = (x, y, z, c, r) => Math.hypot((x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2]);
-    for (let i = 0; i < n; i++) {
-      const x = M[i * 3], y = M[i * 3 + 1], z = M[i * 3 + 2];
-      const r = CL[i * 4], g = CL[i * 4 + 1], b = CL[i * 4 + 2], ax = Math.abs(x);
-      const gold = r > 170 && g > 120 && b < 90 && r - b > 100, black = r < 70 && g < 70 && b < 80, red = r > 170 && g < 90 && b < 100, white = r > 215 && g > 215 && b > 215;
-      const blue = b > 150 && r < 110, lightblue = b > 200 && r > 150 && r < 235 && g > 180;
-      const face = z > .3 && y < .46 && ax < .32;
-      if (x < -.36 && x > -.69 && y > -.44 && y < .13 && z > .3 && gold) RIG[i] = 2;
-      else if (x > .18 && x < .68 && y > -.47 && y < .12 && z > .18 && z < .58 && !blue) { RIG[i] = y > -.12 ? 4 : 3; TAP[i] = 2; }
-      else if (!face && (y > .47 || (y > .29 && (black || gold || red || (white && y > .55))))) { RIG[i] = 1; TAP[i] = 1; }
-      // мягкие веса считаются для всех вершин: на стыке с жёсткой частью вершина раздваивается
-      const inf = [];
-      const head = sstep(-.16, -.04, y), leg = sstep(-.58, -.68, y), tail = z < -.28 && y < -.25 ? sstep(-.28, -.38, z) : 0;
-      let arm = sstep(.27, .36, ax) * sstep(-.52, -.44, y) * (1 - sstep(.02, .12, y)) * (z > -.2 ? 1 : 0); if (red && y < -.3) arm = 0;
-      let rest = 1;
-      if (head > 0 && arm < .5) {
-        const eye = Z.eyes.map((e, k) => 1 - sstep(.75, 1.05, near(x, y, z, k ? [.17, .327, .40] : [-.125, .325, .45], [.1, .1, .12])));
-        const brow = [[-.154, .402, .396], [.177, .422, .39]].map(c => 1 - sstep(.7, 1.05, near(x, y, z, c, [.1, .055, .09])));
-        const jaw = y < .035 && z > .2 && ax < .34 ? sstep(.035, .0, y) * sstep(.2, .3, z) : 0;
-        let hw = head * (1 - arm); rest -= hw;
-        eye.forEach((ew, k) => { if (ew > 0) { inf.push([Z.eyes[k], hw * ew]); hw *= 1 - ew; } });
-        brow.forEach((bw, k) => { if (bw > 0) { inf.push([Z.brows[k], hw * bw]); hw *= 1 - bw; } });
-        if (jaw > 0) { inf.push([Z.jaw, hw * jaw]); hw *= 1 - jaw; }
-        inf.push([Z.head, hw]);
-      }
-      if (arm > 0 && rest > 0) { const aw = arm * rest; inf.push([armB[x < 0 ? 0 : 1], aw]); rest -= aw; }
-      if (leg > 0 && rest > 0 && ax > .03) { const lw = leg * rest; inf.push([legB[x < 0 ? 0 : 1], lw]); rest -= lw; }
-      if (tail > 0 && rest > 0) {
-        const t = Math.min(1.999, Math.max(0, (-.3 - z) / .16)), k = Math.floor(t), f = t - k, tw = tail * rest;
-        inf.push([Z.tail[k], tw * (1 - f)], [Z.tail[k + 1], tw * f]); rest -= tw; if (!TAP[i]) TAP[i] = 3;
-      }
-      if (rest > 0) inf.push([Z.body, rest]);
-      if (!TAP[i] && lightblue && ax < .22 && y < 0 && y > -.48 && z > .3) TAP[i] = 4;
-      inf.sort((a, b) => b[1] - a[1]); let sum = 0; for (let k = 0; k < 4 && k < inf.length; k++) sum += inf[k][1];
-      for (let k = 0; k < 4; k++) { const e = inf[k]; softI[i * 4 + k] = e ? e[0].userData.i : 0; softW[i * 4 + k] = e ? e[1] / sum : 0; }
-    }
-    /* в жёсткой части остаются только крупные связные куски: мелкие островки (кайма шляпы, «нарисованная» на щеке) — на теле */
-    {
-      const I0 = data.index, par = new Int32Array(n).map((_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
-      for (let t = 0; t < I0.length; t += 3) for (let k = 0; k < 3; k++) { const a = I0[t + k], b = I0[t + (k + 1) % 3]; if (RIG[a] && RIG[a] === RIG[b]) par[find(a)] = find(b); }
-      const size = new Map(); for (let i = 0; i < n; i++) if (RIG[i]) { const r = find(i); size.set(r, (size.get(r) || 0) + 1); }
-      for (let i = 0; i < n; i++) if (RIG[i] && size.get(find(i)) < 150) { RIG[i] = 0; if (TAP[i] === 1 || TAP[i] === 2) TAP[i] = 0; }
-    }
-    /* разрез по жёстким частям: треугольник принадлежит одной части, вершины на границе дублируются */
-    const I0 = data.index, nt = I0.length / 3, remap = new Int32Array(n * 5).fill(-1), src = [], lab = [], idx = new Uint32Array(I0.length);
-    for (let t = 0; t < nt; t++) {
-      const a = RIG[I0[t * 3]], b = RIG[I0[t * 3 + 1]], c = RIG[I0[t * 3 + 2]];
-      const L = a && (a === b || a === c) ? a : b && b === c ? b : 0;
-      for (let k = 0; k < 3; k++) { const v = I0[t * 3 + k], key = v * 5 + L; let u = remap[key]; if (u < 0) { u = remap[key] = src.length; src.push(v); lab.push(L); } idx[t * 3 + k] = u; }
-    }
-    const nn = src.length, pos = new Float32Array(nn * 3), nor = new Int8Array(nn * 4), col = new Uint8Array(nn * 4);
-    const iSkin = new Uint16Array(nn * 4), wSkin = new Float32Array(nn * 4), part = new Uint8Array(nn);
-    for (let u = 0; u < nn; u++) {
-      const v = src[u], L = lab[u], w = W(M[v * 3], M[v * 3 + 1], M[v * 3 + 2]);
-      pos[u * 3] = w.x; pos[u * 3 + 1] = w.y; pos[u * 3 + 2] = w.z;
-      for (let k = 0; k < 4; k++) { nor[u * 4 + k] = data.nor[v * 4 + k]; col[u * 4 + k] = CL[v * 4 + k]; }
-      if (L) { iSkin[u * 4] = rigBone[L].userData.i; wSkin[u * 4] = 1; part[u] = L === 1 ? 1 : L >= 3 ? 2 : 0; }
-      else { for (let k = 0; k < 4; k++) { iSkin[u * 4 + k] = softI[v * 4 + k]; wSkin[u * 4 + k] = softW[v * 4 + k]; } part[u] = TAP[v] === 1 || TAP[v] === 2 ? 0 : TAP[v]; }
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(nor, 4), 3, 0, true));
-    geo.setAttribute('color', new T.BufferAttribute(col, 4, true));
-    geo.setAttribute('skinIndex', new T.BufferAttribute(iSkin, 4));
-    geo.setAttribute('skinWeight', new T.BufferAttribute(wSkin, 4));
-    geo.setIndex(new T.BufferAttribute(idx, 1));
-    // цвета уже запечены с мягким светом референса — сцена добавляет лишь лёгкую светотень;
-    // двусторонний материал: внутри открытого сундука и под шляпой видна стенка, а не дыра
-    const ramp = new T.DataTexture(new Uint8Array([165, 165, 165, 255, 205, 205, 205, 255, 236, 236, 236, 255, 255, 255, 255, 255]), 4, 1, T.RGBAFormat);
-    ramp.minFilter = ramp.magFilter = T.LinearFilter; ramp.needsUpdate = true;
-    const skel = new T.Skeleton(bones);
-    const mesh = new T.SkinnedMesh(geo, kit.mat(0xffffff, { vertexColors: true, gradientMap: ramp, rim: false, side: T.DoubleSide }));
-    const ol = new T.SkinnedMesh(geo, new T.MeshBasicMaterial({ color: 0x0e0b22, side: T.BackSide }));
-    ol.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3( position ) + normal * 0.014;'); };
-    [mesh, ol].forEach(m => { m.frustumCulled = false; dino.add(m); });
-    mesh.castShadow = true; ol.raycast = () => {};
-    dino.updateMatrixWorld(true); mesh.bind(skel); ol.bind(skel, mesh.bindMatrix);
-    Z.skin = mesh; Z.belly = null; Z.jawK = .6;
-    Z.partAt = h => h.object === mesh && h.face ? ['body', 'hat', 'chest', 'tail', 'belly'][part[h.face.a]] : null;
-
-    addTreasure(T, kit, TX, C, Z.chest, Z); Z.eggs.scale.setScalar(1.25);
-    dino.rotation.y = .1;
-    return Z;
-  }
 
   /* ================= ПОПУГАЙ ================= */
   function buildParrot(T, kit, opt = {}) {
@@ -590,5 +447,5 @@
     return { root: par, body: pbd, head: phd, wings };
   }
 
-  root.ZavrModel = { PAL, createKit, buildZavr, buildParrot, loadMeshy, buildZavrMeshy };
+  root.ZavrModel = { PAL, createKit, buildZavr, buildParrot };
 })(typeof window !== 'undefined' ? window : globalThis);
