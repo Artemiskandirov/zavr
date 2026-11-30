@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Завр — просмотр модели</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a2452;color:#fff;font:14px/1.4 system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .bar{position:fixed;left:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap}
+  .bar button{border:0;border-radius:10px;padding:8px 12px;background:rgba(255,255,255,.14);color:#fff;font:inherit;cursor:pointer}
+  .bar button:hover,.modes a:hover{background:rgba(255,255,255,.24)}
+  .modes{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(0,0,0,.25)}
+  .modes a,.modes span{border-radius:12px;padding:8px 14px;color:#fff;text-decoration:none;font-weight:600;white-space:nowrap}
+  .modes span{background:#fff;color:#1d1b2e}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<nav class="modes" aria-label="Что показать"><a href="../index.html?mode=quests">С квестами</a><a href="../index.html?mode=talk">Без квестов</a><span aria-current="page">Модель крупно</span></nav>
+<div class="bar">
+  <button data-y="0">Спереди</button><button data-y="-0.6">3/4</button><button data-y="-1.5708">Слева</button>
+  <button data-y="3.1416">Сзади</button><button data-y="1.5708">Справа</button><button data-y="2.5">3/4 сзади</button>
+  <button id="open">Сундук</button><button id="face">Лицо</button>
+</div>
+<script src="../assets/three.min.js"></script>
+<script src="../assets/zavr-model.js"></script>
+<script>
+const T = THREE, q = new URLSearchParams(location.search);
+if (q.has('mute')) document.querySelectorAll('.modes a').forEach(a => a.href += '&mute');
+const r = new T.WebGLRenderer({ canvas: cv, antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.shadowMap.enabled = true;
+const sc = new T.Scene(); sc.background = new T.Color(0x24306a);
+const cam = new T.PerspectiveCamera(30, 1, .1, 100); cam.position.set(0, 2.3, 15.5);
+sc.add(new T.HemisphereLight(0xa8bcff, 0x2a2040, .85));
+const sun = new T.DirectionalLight(0xe6edff, .9); sun.position.set(5, 14, 10); sun.castShadow = true; sc.add(sun);
+const rim = new T.DirectionalLight(0x58d6ff, 1.1); rim.position.set(-6, 6, -8); sc.add(rim);
+const floor = new T.Mesh(new T.CircleGeometry(3.3, 48), new T.MeshToonMaterial({ color: 0x5d6680 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
+
+const kit = ZavrModel.createKit(T);
+const Z = ZavrModel.buildZavr(T, kit); sc.add(Z.dino);
+const P = ZavrModel.buildParrot(T, kit); P.root.position.set(-2.1, 0, .9); P.root.rotation.y = .7;
+if (!q.has('noparrot')) sc.add(P.root);
+// в просмотрщике лицо и руки чуть развернуть к зрителю, как в нейтральной позе страницы
+Z.arms.forEach(a => a.rotation.z = a.userData.s * .35);
+
+let yaw = +(q.get('y') || 0), want = yaw, lid = 0, lidWant = +(q.get('lid') || 0), face = q.has('face'), drag = null;
+document.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { want = +b.dataset.y; });
+open.onclick = () => { lidWant = lidWant ? 0 : 1; };
+document.getElementById('face').onclick = () => { face = !face; };
+cv.onpointerdown = e => drag = e.clientX; addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (drag != null) { want += (e.clientX - drag) * .01; drag = e.clientX; } });
+
+let t = 0, last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  yaw += (want - yaw) * Math.min(1, dt * 6); Z.dino.rotation.y = yaw;
+  Z.hips.position.y = 1.05 + Math.sin(t * 2.4) * .05; Z.body.scale.set(.95, 1.1 + Math.sin(t * 2.4) * .025, .85);
+  Z.tail.forEach((g, i) => { g.rotation.y = Math.sin(t * 2.2 - i * .6) * .3; g.rotation.x = -.1; });
+  lid += (lidWant - lid) * Math.min(1, dt * 5); Z.lid.rotation.x = -1.9 * lid; Z.eggs.visible = lid > .05; Z.eggs.position.y = .12 + lid * .22;
+  Z.eggGlow.material.opacity = lid * .45;
+  const fit = Math.max(1, .8 / cam.aspect); // на портретном экране отъезжаем, чтобы Завр влез по ширине
+  const k = Math.min(1, dt * 4), fp = face ? [0, 3.1, 6.2 * fit] : [0, 2.3, 15.5 * fit], fl = face ? [0, 2.9, 0] : [0, 2.05, 0];
+  if (q.has('chest')) { const c = Z.chest.getWorldPosition(new T.Vector3()); cam.position.set(c.x + .4, c.y + 1.4, c.z + 2.6); cam.lookAt(c.x, c.y + .2, c.z); }
+  else { cam.position.lerp(new T.Vector3(...fp), q.has('snap') ? 1 : k); cam.lookAt(...fl); }
+  r.render(sc, cam);
+}
+if (q.has('snap')) { yaw = want; lid = lidWant; }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
