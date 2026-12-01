@@ -40,4 +40,8 @@ page = (
 # Вариант «только реплики»: Завр отвечает на тапы, мини-квестов и боя нет.
 talk = page.replace('</head>', "<script>window.ZAVR_MODE='talk'</script>\n</head>", 1)
 (ROOT / 'talk.html').write_text(talk, encoding='utf-8')
-print('Built index.html and talk.html — Dragon Education')
+# Вариант «новая озвучка»: только реплики, фоновые звуки игры и только новые записанные реплики Завра.
+voice = page.replace('</head>', "<script>window.ZAVR_MODE='talk';window.ZAVR_VOICE='new'</script>\n</head>", 1)
+voice = voice.replace('<title>Dragon Education — Квесты с Завром</title>', '<title>Завр с новой озвучкой — Dragon Education</title>', 1)
+(ROOT / 'talk-voice.html').write_text(voice, encoding='utf-8')
+print('Built index.html, talk.html and talk-voice.html — Dragon Education')
