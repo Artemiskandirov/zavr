@@ -1,14 +1,15 @@
 // Завр со скелетом: модель из Blender (Zavrik_Pirate_V2: сетка, скелет, веса, отдельные челюсть и язык) → GLB для веба и Cocos:
 // кости повёрнуты по мировым осям и названы как в прежнем Завре, добавлены шея, брови и шляпа, сундук на правой руке,
-// стойка, готовые анимации и данные для живых глаз (zavr-rig-eyes.jpg — текстура без нарисованных зрачков).
-// node build.mjs "Zavrik_Pirate_V2.glb" ../../assets/models/zavr-rig.glb
+// стойка, готовые анимации и данные для живых глаз (zavr-eyes.jpg — текстура без нарисованных зрачков).
+// node tools/build-zavr.mjs "Zavrik_Pirate_V2.glb" assets/models/zavr.glb
 import { readFileSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 
 const [, , srcPath, outPath] = process.argv;
+const EYES_FILE = basename(outPath, '.glb') + '-eyes.jpg'; // текстура для живых глаз — рядом с GLB
 const t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
 
 /* ---------- чтение исходного GLB ---------- */
@@ -185,7 +186,7 @@ const CLIPS = {
 const FPS = 30, ANIM_BONES = ['Hips', 'Spine', 'Neck', 'Head', 'Jaw', 'ArmL', 'HandL', 'ArmR', 'HandR', 'LegL', 'FootL', 'LegR', 'FootR', 'Tail1', 'Tail2', 'Tail3', 'BrowL', 'BrowR', 'Hat'];
 
 /* ---------- глаза: для веба зрачки рисуются заново, поэтому здесь — их место и текстура без нарисованных зрачков ---------- */
-// GLB сохраняет исходную текстуру (в Cocos глаза остаются нарисованными); zavr-rig-eyes.jpg — та же текстура, но в глазах только белок
+// GLB сохраняет исходную текстуру (в Cocos глаза остаются нарисованными); zavr-eyes.jpg — та же текстура, но в глазах только белок
 const TW = tex.w, TH = tex.h, TPX = new Float32Array(TW * TH * 3).fill(NaN);
 for (let t = 0; t < BODY_I; t += 3) { // каждой точке текстуры около глаз — её место на модели (только тело)
   const [a, b, c] = [I0[t], I0[t + 1], I0[t + 2]], cen = k => (P0[a * 3 + k] + P0[b * 3 + k] + P0[c * 3 + k]) / 3;
@@ -270,7 +271,7 @@ log('eyes', EYES.map(e => `${e.side}: iris r ${(e.ri * 100).toFixed(1)} см, б
   const bmp = Buffer.alloc(54 + TW * TH * 3); bmp.write('BM', 0); bmp.writeUInt32LE(bmp.length, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14); bmp.writeInt32LE(TW, 18); bmp.writeInt32LE(TH, 22); bmp.writeUInt16LE(1, 26); bmp.writeUInt16LE(24, 28); bmp.writeUInt32LE(TW * TH * 3, 34);
   for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const o = 54 + ((TH - 1 - y) * TW + x) * 3, i = (y * TW + x) * 3; bmp[o] = OUT[i + 2]; bmp[o + 1] = OUT[i + 1]; bmp[o + 2] = OUT[i]; }
   const d = mkdtempSync(join(tmpdir(), 'zavr-')), a = join(d, 'eyes.bmp'); writeFileSync(a, bmp);
-  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', a, '--out', join(dirname(outPath), 'zavr-rig-eyes.jpg')], { stdio: 'ignore' });
+  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', a, '--out', join(dirname(outPath), EYES_FILE)], { stdio: 'ignore' });
 }
 
 /* ---------- запись GLB ---------- */
@@ -342,7 +343,7 @@ const json = {
   asset: { version: '2.0', generator: 'zavr dev/rig/build.mjs' }, scene: 0, scenes: [{ name: 'Zavr', nodes: [0] }],
   nodes, meshes, skins, animations, materials, accessors, bufferViews,
   textures: [{ source: 0, sampler: 0 }], images: [{ bufferView: imageView, mimeType: mime }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }],
-  buffers: [{ byteLength: boff }], extras: { bones: BONES.map(b => b[0]), eyes: EYES, skin: SKIN, eyesTexture: 'zavr-rig-eyes.jpg', source: 'Zavrik_Pirate_V2 (Blender)' }
+  buffers: [{ byteLength: boff }], extras: { bones: BONES.map(b => b[0]), eyes: EYES, skin: SKIN, eyesTexture: EYES_FILE, source: 'Zavrik_Pirate_V2 (Blender)' }
 };
 let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
 let bin = Buffer.concat(chunks); bin = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]);

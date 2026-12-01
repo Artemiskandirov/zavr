@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Экспорт для Cocos</title>
+<style>
+  body{margin:0;padding:16px;background:#0f1636;color:#fff;font:14px/1.5 system-ui,-apple-system,sans-serif}
+  h1{margin:0 0 8px;font-size:18px}
+  pre{margin:0;white-space:pre-wrap}
+  canvas{display:block;width:100%;max-width:640px;height:auto;margin-top:12px;border-radius:12px}
+</style>
+</head>
+<body>
+<h1>Экспорт ассетов для Cocos</h1>
+<pre id="log">Сначала в корне репозитория: node tools/save-server.mjs — потом эта страница на http://localhost:8792/tools/export.html
+</pre>
+<script src="../js/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="../js/zavr.js"></script>
+<script src="../js/world.js"></script>
+<script>
+/* Собирает ту же сцену, что и страница, и сохраняет через tools/save-server.mjs:
+ *   assets/models/environment.glb — башня с площадкой, фонарь, флаг, дальние башни, корабль, море, луна (без контуров и спрайтов)
+ *   assets/models/chest.glb       — сундук отдельно от Завра (крышка ChestLid закрыта, открывается поворотом по X)
+ *   assets/textures/*             — фоны-картинки с камер страницы и текстуры фона
+ *   docs/img/home.jpg, trophy.jpg — картинки для документации */
+(async () => {
+'use strict';
+const T = THREE, logEl = document.getElementById('log'), log = s => { logEl.textContent += s + '\n'; };
+const put = async (path, blob) => { const r = await fetch('/' + path, { method: 'PUT', body: blob }); if (!r.ok) throw new Error(path + ': ' + r.status + ' ' + await r.text()); log('✓ ' + path + ' — ' + Math.round(blob.size / 1024) + ' КБ'); };
+const toBlob = (c, type = 'image/png', q) => new Promise(r => c.toBlob(r, type, q));
+const glb = obj => new Promise((res, rej) => new T.GLTFExporter().parse(obj, b => res(new Blob([b], { type: 'model/gltf-binary' })), rej, { binary: true, onlyVisible: true }));
+const CFG = await (await fetch('../assets/data/zavr.json')).json(), V3 = a => new T.Vector3(...a);
+
+const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+document.body.appendChild(R.domElement);
+const W = ZavrWorld.buildWorld(T, R, { rain: false, lightning: false });
+for (let i = 0; i < 3; i++) W.update(1 / 60); // волны моря считаются раз в три кадра
+const cam = new T.PerspectiveCamera(CFG.camera.fov, 1, .1, 400);
+async function shot(file, view, w, h, type = 'image/jpeg') {
+  R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.copy(V3(view.position)); cam.lookAt(V3(view.target));
+  R.render(W.scene, cam); await put(file, await toBlob(R.domElement, type, .9));
+}
+
+/* ---------- текстуры фона ---------- */
+for (const k of ['brick', 'flag', 'cloud', 'glow']) await put(`assets/textures/${k}.png`, await toBlob(W.tex[k].image));
+{ const c = document.createElement('canvas'); c.width = 4; c.height = 1; const g = c.getContext('2d'), d = g.createImageData(4, 1); d.data.set(W.tex.ramp.image.data); g.putImageData(d, 0, 0);
+  await put('assets/textures/toon-ramp.png', await toBlob(c)); }
+{ const c = document.createElement('canvas'); c.width = 8; c.height = 64; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64); // капля дождя для частиц
+  gr.addColorStop(0, 'rgba(180,198,245,0)'); gr.addColorStop(1, 'rgba(180,198,245,.95)'); g.fillStyle = gr; g.fillRect(3, 0, 2, 64); await put('assets/textures/raindrop.png', await toBlob(c)); }
+
+/* ---------- фоны-картинки: те же камеры, что на странице, 16:9 — на экране обрезать по бокам ---------- */
+await shot('assets/textures/background-home.jpg', CFG.camera.home, 2048, 1152);
+await shot('assets/textures/background-trophy.jpg', CFG.camera.trophy, 2048, 1152);
+W.set.children.forEach(c => { c.visible = c.name === 'Moon'; });
+await shot('assets/textures/sky.jpg', CFG.camera.home, 2048, 1152);
+W.set.children.forEach(c => { c.visible = true; });
+
+/* ---------- environment.glb: без контуров и спрайтов, мультяшные материалы → обычные (цвет и текстура те же) ---------- */
+{ const env = W.set.clone(true), drop = [];
+  env.traverse(o => { if (o.userData.outline || o.isSprite) drop.push(o); }); drop.forEach(o => o.parent.remove(o));
+  let n = 0; env.traverse(o => {
+    if (!o.isMesh) return; if (!o.name) o.name = (o.parent.name || 'Part') + '_' + (++n);
+    const m = o.material; let g = o.geometry.clone();
+    if (m.map && (m.map.repeat.x !== 1 || m.map.repeat.y !== 1)) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * m.map.repeat.x, uv.getY(i) * m.map.repeat.y); } // повтор текстуры — прямо в UV
+    if (m.flatShading) { g = g.toNonIndexed(); g.computeVertexNormals(); } // море — плоские грани
+    o.geometry = g;
+    const nm = m.isMeshBasicMaterial ? new T.MeshBasicMaterial({ color: m.color }) : new T.MeshStandardMaterial({ color: m.color, map: m.map, roughness: 1, metalness: 0, side: m.side });
+    if (nm.map) { nm.map = m.map.clone(); nm.map.repeat.set(1, 1); nm.map.needsUpdate = true; }
+    nm.name = o.name; o.material = nm;
+  });
+  await put('assets/models/environment.glb', await glb(env)); }
+
+/* ---------- сундук и картинки для документации ---------- */
+const data = await Zavr.loadZavr('../' + CFG.model.file);
+const ZR = Zavr.zavrScene(T, data, { scale: CFG.model.scale, env: Zavr.studioEnv(T, R), saturation: CFG.model.saturation });
+{ const chest = Zavr.makeChest(T, ZR.N); chest.traverse(o => { if (o.material) o.material.envMap = null; }); await put('assets/models/chest.glb', await glb(chest)); }
+const dino = new T.Group(); dino.rotation.y = CFG.model.rotationY; dino.add(ZR.root); W.scene.add(dino);
+const mixer = new T.AnimationMixer(ZR.root); mixer.clipAction(ZR.clips.find(c => c.name === 'idle')).play(); mixer.update(.6);
+W.rain.visible = true; for (let i = 0; i < 3; i++) W.update(1 / 60);
+await shot('docs/img/home.jpg', CFG.camera.home, 1170, 843);
+const TC = CFG.trophy, trophy = Zavr.makeChest(T, ZR.N, { lid: TC.lidAngle, eggsLift: TC.eggsLift, eggsScale: TC.eggsScale });
+trophy.position.set(...TC.position); trophy.rotation.y = TC.rotationY; trophy.scale.setScalar(TC.scale); W.scene.add(trophy); dino.visible = false;
+await shot('docs/img/trophy.jpg', CFG.camera.trophy, 1170, 843);
+log('Готово.'); document.title = 'Экспорт готов';
+})().catch(e => { document.getElementById('log').textContent += '\nОшибка: ' + e.message; console.error(e); document.title = 'Ошибка экспорта'; });
+</script>
+</body>
+</html>
