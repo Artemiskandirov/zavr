@@ -24,13 +24,15 @@
   #ifdef ZAVR_EYES
   { // глаз — всё, что в рамке глаза не кожа и не бровь (у них красный канал почти ноль): белок вместе с серыми тенями.
     // Зрачок и веко рисуются только по глазу, поэтому край глаза и бровь сами их обрезают
-    float wht = smoothstep(.05, .16, sampledDiffuseColor.r);
     for (int i = 0; i < 2; i++) {
       vec3 rel = vBind - uEyeC[i];
       if (dot(rel, rel) > uEyeR2[i]) continue;
       vec2 q = vec2(dot(rel, uEyeU[i]), dot(rel, uEyeV[i]));
       vec4 bx = uEyeBox[i]; float mw = (bx.y - bx.x) * .15, mh = (bx.w - bx.z) * .15;
       if (q.x < bx.x - mw || q.x > bx.y + mw || q.y < bx.z - mh || q.y > bx.w + mh) continue;
+      // в зоне глаза — текстура без нарисованного зрачка (остальное, например изнанка шляпы с тем же участком текстуры, — исходная)
+      vec4 eyeTex = texture2D(uEyesMap, vUv); diffuseColor.rgb = diffuse * eyeTex.rgb;
+      float wht = smoothstep(.05, .16, eyeTex.r);
       float R = uIrisR[i];
       vec2 d = (q - uIris[i]) / R; float r = length(d);
       vec3 iris = mix(vec3(.004, .02, .2), vec3(.06, .38, 1.), smoothstep(-.2, .95, -d.y));      // радужка: тёмный верх, яркий низ
@@ -51,17 +53,17 @@
     }
   }
   #endif`;
-  function eyeMaterial(T, mat, E, S, skin) {
+  function eyeMaterial(T, mat, E, S, skin, eyesTex) {
     const V3 = a => new T.Vector3().fromArray(a), U = {
       uEyeC: { value: E.map(e => V3(e.ce).multiplyScalar(S)) }, uEyeU: { value: E.map(e => V3(e.u)) }, uEyeV: { value: E.map(e => V3(e.v)) },
       uEyeR2: { value: E.map(e => (e.re * 1.4 * S) ** 2) }, uEyeBox: { value: E.map(e => new T.Vector4(e.left * S, e.right * S, e.bot * S, e.top * S)) }, uIrisR: { value: E.map(e => e.ri * S) }, uIris: { value: E.map(() => new T.Vector2()) },
-      uLid: { value: E.map(e => e.top * S + 1) }, uLash: { value: [0, 0] }, uSkin: { value: new T.Color().setRGB(...skin.map(v => Math.pow(v / 255, 2.2))) }
+      uLid: { value: E.map(e => e.top * S + 1) }, uEyesMap: { value: eyesTex }, uLash: { value: [0, 0] }, uSkin: { value: new T.Color().setRGB(...skin.map(v => Math.pow(v / 255, 2.2))) }
     };
     mat.defines = Object.assign(mat.defines || {}, { ZAVR_EYES: '' });
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = EYE_VS[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  ' + EYE_VS[1]);
-      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform vec4 uEyeBox[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin;\n'
+      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform vec4 uEyeBox[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin; uniform sampler2D uEyesMap;\n'
         + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + EYE_FS);
     };
     mat.customProgramCacheKey = () => 'zavr-rig-eyes';
@@ -84,7 +86,7 @@
     const { J, buf, BIN } = data, S = opt.scale || 1, env = opt.env || null;
     const acc = i => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], C = CT[a.componentType], o = BIN + (v.byteOffset || 0) + (a.byteOffset || 0); return new C(buf.slice(o, o + a.count * NC[a.type] * C.BYTES_PER_ELEMENT)); };
     const mkTex = img => { const t = new T.Texture(img); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
-    const withEyes = opt.eyes !== false && data.eyesImg && J.extras && J.extras.eyes, tex = mkTex(withEyes ? data.eyesImg : data.img);
+    const withEyes = opt.eyes !== false && data.eyesImg && J.extras && J.extras.eyes, tex = mkTex(data.img), eyesTex = withEyes ? mkTex(data.eyesImg) : null;
     // узлы: кости и группы; все расстояния сразу в масштабе сцены, чтобы у костей не было масштаба
     const jointSet = new Set(J.skins[0].joints), nodes = J.nodes.map((nd, i) => {
       const o = jointSet.has(i) ? new T.Bone() : new T.Group(); o.name = nd.name;
@@ -117,7 +119,7 @@
       for (let k = 0; k < v.length; k++) v[k] *= S; return new T.VectorKeyframeTrack(name + '.position', tm, v);
     })));
     const loops = new Set(J.animations.filter(a => a.extras && a.extras.loop).map(a => a.name));
-    const eyes = withEyes ? eyeMaterial(T, skin.material, J.extras.eyes, S, J.extras.skin) : null;
+    const eyes = withEyes ? eyeMaterial(T, skin.material, J.extras.eyes, S, J.extras.skin, eyesTex) : null;
     return { root: top, N, skin, pickable, eggMeshes, clips, loops, eyes, boneOf: J.skins[0].joints.map(j => J.nodes[j].name), eyeInfo: withEyes ? J.extras.eyes : null, S };
   }
 
@@ -201,7 +203,7 @@
       const si = R.skin.geometry.attributes.skinIndex, sw = R.skin.geometry.attributes.skinWeight, v = hit.face.a, GET = ['getX', 'getY', 'getZ', 'getW']; let best = 0;
       for (let k = 1; k < 4; k++) if (sw[GET[k]](v) > sw[GET[best]](v)) best = k;
       const b = BONES[si[GET[best]](v)], lp = dino.worldToLocal(hit.point.clone());
-      return b === 'Hat' ? 'hat' : /^Tail/.test(b) ? 'tail' : (b === 'Spine' || b === 'Hips') && lp.z > 0 ? 'belly' : null;
+      return b === 'Hat' ? 'hat' : /^Tail/.test(b) ? 'tail' : (b === 'Spine' || b === 'Hips' || b === 'Torso') && lp.z > 0 ? 'belly' : null;
     };
     Z.skin = R.skin; Z.belly = null;
     dino.rotation.y = .1;
