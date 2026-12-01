@@ -44,4 +44,8 @@ talk = page.replace('</head>', "<script>window.ZAVR_MODE='talk'</script>\n</head
 voice = page.replace('</head>', "<script>window.ZAVR_MODE='talk';window.ZAVR_VOICE='new'</script>\n</head>", 1)
 voice = voice.replace('<title>Dragon Education — Квесты с Завром</title>', '<title>Завр с новой озвучкой — Dragon Education</title>', 1)
 (ROOT / 'talk-voice.html').write_text(voice, encoding='utf-8')
-print('Built index.html, talk.html and talk-voice.html — Dragon Education')
+# Вариант «Завр в квестах»: вид — треть экрана, чистая площадка, новая озвучка, после победы — открытый сундук.
+home = page.replace('</head>', "<script>window.ZAVR_HOME=1;window.ZAVR_VOICE='new';window.ZAVR_SAT=.8</script>\n</head>", 1)
+home = home.replace('<title>Dragon Education — Квесты с Завром</title>', '<title>Завр в квестах — Dragon Education</title>', 1)
+(ROOT / 'home.html').write_text(home, encoding='utf-8')
+print('Built index.html, talk.html, talk-voice.html and home.html — Dragon Education')

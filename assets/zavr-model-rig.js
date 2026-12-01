@@ -23,7 +23,10 @@
   const EYE_FS = `
   #ifdef ZAVR_EYES
   { // глаз — всё, что в рамке глаза не кожа и не бровь (у них красный канал почти ноль): белок вместе с серыми тенями.
-    // Зрачок и веко рисуются только по глазу, поэтому край глаза и бровь сами их обрезают
+    // Зрачок и веко рисуются только по глазу, поэтому край глаза и бровь сами их обрезают.
+    // Текстура без зрачков читается до всех условий: внутри условия у видеокарты нет производных для выбора уровня мипмапа,
+    // и по краю зоны глаза проступали тонкие тёмные штрихи
+    vec4 eyeTex = texture2D(uEyesMap, vUv);
     for (int i = 0; i < 2; i++) {
       vec3 rel = vBind - uEyeC[i];
       if (dot(rel, rel) > uEyeR2[i]) continue;
@@ -31,7 +34,7 @@
       vec4 bx = uEyeBox[i]; float mw = (bx.y - bx.x) * .15, mh = (bx.w - bx.z) * .15;
       if (q.x < bx.x - mw || q.x > bx.y + mw || q.y < bx.z - mh || q.y > bx.w + mh) continue;
       // в зоне глаза — текстура без нарисованного зрачка (остальное, например изнанка шляпы с тем же участком текстуры, — исходная)
-      vec4 eyeTex = texture2D(uEyesMap, vUv); diffuseColor.rgb = diffuse * eyeTex.rgb;
+      diffuseColor.rgb = diffuse * eyeTex.rgb;
       float wht = smoothstep(.05, .16, eyeTex.r);
       float R = uIrisR[i];
       vec2 d = (q - uIris[i]) / R; float r = length(d);
@@ -52,18 +55,19 @@
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0., .008, .05), lash);                       // ресничная кромка
     }
   }
-  #endif`;
-  function eyeMaterial(T, mat, E, S, skin, eyesTex) {
+  #endif
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))), diffuseColor.rgb, uSat); // насыщенность Завра под фон`;
+  function eyeMaterial(T, mat, E, S, skin, eyesTex, sat = 1) {
     const V3 = a => new T.Vector3().fromArray(a), U = {
       uEyeC: { value: E.map(e => V3(e.ce).multiplyScalar(S)) }, uEyeU: { value: E.map(e => V3(e.u)) }, uEyeV: { value: E.map(e => V3(e.v)) },
       uEyeR2: { value: E.map(e => (e.re * 1.4 * S) ** 2) }, uEyeBox: { value: E.map(e => new T.Vector4(e.left * S, e.right * S, e.bot * S, e.top * S)) }, uIrisR: { value: E.map(e => e.ri * S) }, uIris: { value: E.map(() => new T.Vector2()) },
-      uLid: { value: E.map(e => e.top * S + 1) }, uEyesMap: { value: eyesTex }, uLash: { value: [0, 0] }, uSkin: { value: new T.Color().setRGB(...skin.map(v => Math.pow(v / 255, 2.2))) }
+      uLid: { value: E.map(e => e.top * S + 1) }, uEyesMap: { value: eyesTex }, uSat: { value: sat }, uLash: { value: [0, 0] }, uSkin: { value: new T.Color().setRGB(...skin.map(v => Math.pow(v / 255, 2.2))) }
     };
     mat.defines = Object.assign(mat.defines || {}, { ZAVR_EYES: '' });
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = EYE_VS[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  ' + EYE_VS[1]);
-      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform vec4 uEyeBox[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin; uniform sampler2D uEyesMap;\n'
+      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform vec4 uEyeBox[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin; uniform sampler2D uEyesMap; uniform float uSat;\n'
         + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + EYE_FS);
     };
     mat.customProgramCacheKey = () => 'zavr-rig-eyes';
@@ -119,7 +123,7 @@
       for (let k = 0; k < v.length; k++) v[k] *= S; return new T.VectorKeyframeTrack(name + '.position', tm, v);
     })));
     const loops = new Set(J.animations.filter(a => a.extras && a.extras.loop).map(a => a.name));
-    const eyes = withEyes ? eyeMaterial(T, skin.material, J.extras.eyes, S, J.extras.skin, eyesTex) : null;
+    const eyes = withEyes ? eyeMaterial(T, skin.material, J.extras.eyes, S, J.extras.skin, eyesTex, opt.saturation || 1) : null;
     return { root: top, N, skin, pickable, eggMeshes, clips, loops, eyes, boneOf: J.skins[0].joints.map(j => J.nodes[j].name), eyeInfo: withEyes ? J.extras.eyes : null, S };
   }
 
@@ -139,7 +143,7 @@
   /* ---------- Завр для страницы игры: те же «ручки», что у остальных моделей ---------- */
   function buildZavrRig(T, kit, data) {
     const lib = ZM._lib, PAL = ZM.PAL, { G, glow } = kit, env = lib.studioEnv ? lib.studioEnv(T, kit.renderer) : null, S = 4.7;
-    const R = rigScene(T, data, { scale: S, env }), N = R.N, Z = {};
+    const R = rigScene(T, data, { scale: S, env, saturation: root.ZAVR_SAT || 1 }), N = R.N, Z = {};
     const dino = G(); Z.dino = dino; dino.add(R.root); R.root.updateMatrixWorld(true);
     const BONES = R.boneOf, base = {}; BONES.forEach(b => { base[b] = { p: N[b].position.clone(), q: N[b].quaternion.clone() }; });
     const P3 = () => new T.Object3D(), e = new T.Euler(), q = new T.Quaternion();
@@ -158,6 +162,7 @@
     const mat = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .4, envMap: env, envMapIntensity: env ? .7 : 0 }, o));
     const P = (geo, c, o = {}) => { const m = new T.Mesh(geo, o.material || mat(c, o.mo)); if (o.pos) m.position.set(...o.pos); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); if (o.parent) o.parent.add(m); m.castShadow = true; return m; };
     lib.addTreasure(T, { P, G, mat, glow }, lib.textures(T), PAL, Z.chest, Z); Z.eggs.scale.setScalar(1.1);
+    Z.eggs.name = 'TreasureEggs'; Z.eggGlow.name = 'TreasureGlow'; Z.beam.name = 'TreasureBeam'; // по именам их находит открытый сундук после победы
     const life = eyeLife(), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     // своя постановка показа сундука («peek»): у этого Завра короткие руки и большая голова, и общий жест страницы
     // (сундук к морде) загоняет сундук в голову. Здесь рука почти прямая — вперёд и вбок, сундук на уровне груди, в стороне от морды

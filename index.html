@@ -85,6 +85,21 @@ h1,h2,h3,h4,p{margin:0}
 .muted-snd .icon-btn .on{display:none}
 .muted-snd .icon-btn .off{display:block}
 .bottom-stack{position:absolute;left:16px;right:16px;bottom:14px;display:flex;flex-direction:column;gap:10px}
+/* вариант «Завр в квестах» (home.html): вид — треть экрана, без затемнения и надписей поверх, реплики и квесты — под видом */
+.phone.home2:not(.duel) .hero{height:var(--h3,280px)}
+.phone.home2 .shade,.phone.home2 .shade-top,.phone.home2 .brand-name,.phone.home2 .hero-top>div:first-child,.phone.home2 .chest-btn,.phone.home2 .talk-hint{display:none}
+.phone.home2 .hero-top{top:calc(var(--sb) + 10px);justify-content:flex-end}
+.home2-band{display:none;background:var(--night);color:#fff;padding:0 16px 18px}
+.phone.home2 .home2-band{display:block}
+.phone.home2.duel .home2-band{display:none}
+.home2-band .bottom-stack{position:static}
+.say-slot{min-height:66px;display:flex;align-items:center;justify-content:center;padding:6px 0}
+.phone.home2 .say{position:relative;left:auto!important;top:auto!important;max-width:100%;transform:none;border-radius:18px;text-align:center;transition:opacity .3s}
+.phone.home2 .say.off{transform:translateY(6px)}
+.cam-tune{display:grid;gap:6px;margin:8px 0 0;font:600 13px/16px var(--ds)}
+.cam-tune label{display:grid;grid-template-columns:92px 1fr 44px;align-items:center;gap:8px}
+.cam-tune input{width:100%}
+.cam-tune output{font:700 12px/16px var(--ds);opacity:.7}
 .goal{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 12px 12px 16px;border-radius:24px;background:var(--glass);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
 .goal h3{font:700 16px/20px var(--ds);text-wrap:balance}
 .pb{position:relative;height:20px;border-radius:999px;background:var(--progress-track);overflow:hidden}
@@ -352,6 +367,7 @@ const app=$('#app'),hero=$('#hero'),scroll=$('#scroll');
 /* MODE: 'quests' — мини-квесты и бой; 'talk' — только Завр с репликами, без боя. ?mode=talk или window.ZAVR_MODE */
 let MODE=new URLSearchParams(location.search).get('mode')||window.ZAVR_MODE||'quests';
 let MODEL=({old:'old',new:'new',v3:'v3',meshy:'meshy',rig:'rig'})[new URLSearchParams(location.search).get('model')]||'rig'; // old — исходный, new — «Лепка 1», v3 — «Лепка 2», meshy — «Сетка Meshy», rig — новый Завр со скелетом
+const HOME2=!!window.ZAVR_HOME; // вариант «Завр в квестах» (home.html)
 const MUTE=new URLSearchParams(location.search).has('mute');if(MUTE)app.classList.add('muted-snd');
 const CAMS={quests:[[0,3.7,15],[0,1.05,0]],talk:[[-.45,3.45,12.7],[-.45,2.95,0]]};
 const NOTES={quests:$('.side-note ol').innerHTML,talk:'<li>Тапни по Завру — он ответит</li><li>Шляпа, пузо, хвост и сундук реагируют по-разному</li><li>Свайп вбок раскручивает Завра</li><li>Кнопка с динамиком — звук и озвучка</li>'};
@@ -452,15 +468,17 @@ const sfx={
   stinger:()=>{[293,349,440,587].forEach((f,i)=>{tone(f,1.2,{type:'sawtooth',vol:.04,delay:i*.02,wet:.6});tone(f*1.005,1.2,{type:'sawtooth',vol:.04,delay:i*.02,wet:.6})});tone(73,1.4,{vol:.3,to:55,wet:.2})},
 };
 /* rain ambience */
-function startRain(){stopRain();if(!SND.on)return;SND.loops.rain=noise(1,{vol:.05,freq:1600,type:'highpass',loop:true,attack:1.5,wet:.1});SND.loops.rain2=noise(1,{vol:.04,freq:500,type:'lowpass',loop:true,attack:1.5,wet:0});
+/* Фон из файлов: если рядом лежат sound/ambient.mp3 (дождь и море) или sound/music.mp3, они играют вместо синтезированных */
+const BGF={};['ambient','music'].forEach(k=>{fetch('sound/'+k+'.mp3',{method:'HEAD'}).then(r=>{if(r.ok){const a=new Audio('sound/'+k+'.mp3');a.loop=true;a.volume=k==='music'?.4:.6;BGF[k]=a}}).catch(()=>{})});
+function startRain(){stopRain();if(!SND.on)return;if(BGF.ambient){BGF.ambient.play().catch(()=>{});return}SND.loops.rain=noise(1,{vol:.05,freq:1600,type:'highpass',loop:true,attack:1.5,wet:.1});SND.loops.rain2=noise(1,{vol:.04,freq:500,type:'lowpass',loop:true,attack:1.5,wet:0});
   SND.loops.drops=setInterval(()=>{if(Math.random()<.6)tone(2500+Math.random()*2500,.03,{vol:.015,wet:.2})},70)}
-function stopRain(){['rain','rain2'].forEach(k=>{const l=SND.loops[k];if(!l)return;try{const c=SND.ctx;l.g.gain.cancelScheduledValues(c.currentTime);l.g.gain.setValueAtTime(l.g.gain.value,c.currentTime);l.g.gain.linearRampToValueAtTime(0,c.currentTime+.5);l.s.stop(c.currentTime+.55)}catch(e){}delete SND.loops[k]});clearInterval(SND.loops.drops)}
+function stopRain(){if(BGF.ambient)BGF.ambient.pause();['rain','rain2'].forEach(k=>{const l=SND.loops[k];if(!l)return;try{const c=SND.ctx;l.g.gain.cancelScheduledValues(c.currentTime);l.g.gain.setValueAtTime(l.g.gain.value,c.currentTime);l.g.gain.linearRampToValueAtTime(0,c.currentTime+.5);l.s.stop(c.currentTime+.55)}catch(e){}delete SND.loops[k]});clearInterval(SND.loops.drops)}
 /* pirate shanty loop (D minor), intensity 0 = calm, 1 = duel, 2 = rage */
 const MUS={step:0,next:0,timer:null,intensity:0,
   bass:[50,50,57,57,46,46,53,53,48,48,55,55,45,45,52,52],
   mel:[62,65,69,69,67,65,64,60,62,65,69,74,72,69,67,64,65,64,62,60,58,60,62,65,64,62,61,57,62,null,62,null],
-  start(){if(this.timer||!SND.on)return;const c=ac();if(!c)return;this.next=c.currentTime+.1;this.timer=setInterval(()=>this.tick(),50);this.setIntensity(this.intensity)},
-  stop(){clearInterval(this.timer);this.timer=null},
+  start(){if(this.timer||!SND.on)return;if(BGF.music){BGF.music.play().catch(()=>{});return}const c=ac();if(!c)return;this.next=c.currentTime+.1;this.timer=setInterval(()=>this.tick(),50);this.setIntensity(this.intensity)},
+  stop(){clearInterval(this.timer);this.timer=null;if(BGF.music)BGF.music.pause()},
   setIntensity(i){this.intensity=i;if(!SND.ctx)return;const g=SND.musicBus.gain,t=SND.ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(SND.on?[.22,.3,.34][i]:0,t+1.2)},
   tick(){const c=SND.ctx;const spb=60/[104,124,140][this.intensity]/2;
     while(this.next<c.currentTime+.2){const s=this.step,t=this.next,d=this.next-c.currentTime;const hz=n=>440*Math.pow(2,(n-69)/12);
@@ -495,12 +513,12 @@ const LINES={
  idle1:'Скучно… Может, посчитаем что-нибудь?',idle2:'Эх, сто яиц… или сто одно? Надо пересчитать.',idle3:'Ветер попутный! Самое время для приключений!',idle4:'Эй, ты ещё тут? Нажми на меня!',hat:'Эй! Моя шляпа!',tail:'Ай! Не трогай хвост!',
  count:'Так-так… девяносто восемь, девяносто девять… сто! Все на месте.',key:'Сокровища достаются только тем, кто умеет считать!',
  angry:'Всё! Ты меня достал!',heal:'Ням! Подкрепился — плюс десять!',shield:'Ха! Сундук — лучший щит!',
- sneaky:'Тс-с-с… никому не говори, где я прячу сундук.',quest_watch:'Эй! Ты что, задание решаешь?!',fast:'Ого, как быстро!',
+ sneaky:'Тс-с-с… никому не говори, где я прячу сундук.',secret:'Тс-с-с… внутри сто сияющих яиц. Только никому!',quest_watch:'Эй! Ты что, задание решаешь?!',fast:'Ого, как быстро!',
  parrot1:'Кар-р! Сто яиц! Сто яиц!',parrot2:'Завр жадина! Кар-р!',parrot3:'Реши задачку! Реши задачку!'};
 /* Вариант «новая озвучка» (window.ZAVR_VOICE='new' или ?voice=new): звучат только новые реплики, остальные события
    переназначены на подходящие из них, для прочих Завр молчит */
 const VOICE_NEW=(window.ZAVR_VOICE||new URLSearchParams(location.search).get('voice'))==='new';
-const NEW_LINES=['greet_talk','tap5','tap6','tap7','tap8','belly','idle1','idle2','idle3','idle4','sneaky','key'];
+const NEW_LINES=['greet_talk','tap5','tap6','tap7','tap8','belly','idle1','idle2','idle3','idle4','key']; // записанные новые реплики
 const newVoice=id=>NEW_LINES.includes(id)?id:/^tap\d$/.test(id)?pick(['tap5','tap6','tap7','tap8']):({greet:'greet_talk',tickle:'belly',hat:'tap6',tail:'tap5',angry:'tap8',chest:'sneaky',count:'key'})[id]||null;
 const VO={cur:null,files:{},
   play(id,force,who){if(VOICE_NEW){id=newVoice(id);if(!id)return 0}const text=LINES[id];if(!text)return 0;if(this.cur&&!force&&performance.now()<this.busyUntil)return 0;this.stop();
@@ -629,7 +647,7 @@ function initScene(){
   const stone=mat(0xffffff,{map:brick,rim:false});
   const tower=P(new T3.CylinderGeometry(3.3,3.8,10,40,1,true),0,{material:stone,pos:[0,-5,0],outline:.012});tower.receiveShadow=true;sc.add(tower);
   const top=P(new T3.CylinderGeometry(3.3,3.3,.3,40),0x5d6680,{pos:[0,-.15,0],outline:.02});top.receiveShadow=true;sc.add(top);
-  for(let i=0;i<14;i++){if(i%2)continue;const a=i/14*Math.PI*2;const m=P(new T3.BoxGeometry(1.15,.9,.6),0x767f9a,{pos:[Math.sin(a)*3.1,.4,Math.cos(a)*3.1],rot:[0,a,0],outline:.04});m.receiveShadow=true;sc.add(m)}
+  Z.floorProps=[];for(let i=0;i<14;i++){if(i%2)continue;const a=i/14*Math.PI*2;const m=P(new T3.BoxGeometry(1.15,.9,.6),0x767f9a,{pos:[Math.sin(a)*3.1,.4,Math.cos(a)*3.1],rot:[0,a,0],outline:.04});m.receiveShadow=true;sc.add(m);Z.floorProps.push(m)}
   // lantern + embers
   const lan=G(sc,[0,-2.4,3.62]);P(new T3.BoxGeometry(.7,.9,.3),0x2a2238,{parent:lan,outline:.05});
   P(new T3.BoxGeometry(.5,.7,.32),0xffd56b,{parent:lan,material:new T3.MeshBasicMaterial({color:0xffd56b}),outline:0});Z.lanGlow=glow(0xffaa44,3.4,.9,lan);
@@ -675,14 +693,14 @@ function initScene(){
   Z.shadowBlob=new T3.Mesh(new T3.CircleGeometry(1.1,24),new T3.MeshBasicMaterial({color:0,transparent:true,opacity:.25,depthWrite:false}));Z.shadowBlob.rotation.x=-Math.PI/2;Z.shadowBlob.position.y=.02;sc.add(Z.shadowBlob);
 
   /* ---------- антураж: пушка, бочки, монеты, факелы, попугай ---------- */
-  const cannon=G(sc,[2.15,0,-1.85]);cannon.rotation.y=2.45;Z.cannon=cannon;
+  const cannon=G(sc,[2.15,0,-1.85]);cannon.rotation.y=2.45;Z.cannon=cannon;Z.floorProps.push(cannon);
   [-1,1].forEach(s=>P(new T3.CylinderGeometry(.3,.3,.1,16),0x5a3a22,{parent:cannon,pos:[s*.3,.3,0],rot:[0,0,Math.PI/2]}));
   P(new T3.BoxGeometry(.48,.24,.85),0x6b4426,{parent:cannon,pos:[0,.32,0]});
   const cb=G(cannon,[0,.6,.1]);cb.rotation.x=-.35;P(new T3.CylinderGeometry(.16,.23,1.25,18),0x2a2a33,{parent:cb,rot:[Math.PI/2,0,0],pos:[0,0,.35]});
   P(new T3.TorusGeometry(.19,.05,8,18),0x3a3a44,{parent:cb,pos:[0,0,.98]});Z.cannonMouth=G(cb,[0,0,1.05]);
-  [[2.35,1.15,0],[2.75,.35,0]].forEach(([x,z],i)=>{const b=G(sc,[x,0,z]);if(i)b.rotation.set(Math.PI/2,0,.6);b.position.y=i?.33:0;
+  [[2.35,1.15,0],[2.75,.35,0]].forEach(([x,z],i)=>{const b=G(sc,[x,0,z]);Z.floorProps.push(b);if(i)b.rotation.set(Math.PI/2,0,.6);b.position.y=i?.33:0;
     P(new T3.CylinderGeometry(.3,.3,.75,18),0x8a5a30,{parent:b,pos:[0,i?0:.38,0]});[-.22,.22].forEach(y=>P(new T3.TorusGeometry(.305,.03,6,24),0x3a3036,{parent:b,pos:[0,(i?0:.38)+y,0],rot:[Math.PI/2,0,0],outline:0}))});
-  const pile=G(sc,[-1.25,0,.95]);P(new T3.ConeGeometry(.55,.32,18),GOLD,{parent:pile,pos:[0,.16,0],outline:.03});
+  const pile=G(sc,[-1.25,0,.95]);Z.floorProps.push(pile);P(new T3.ConeGeometry(.55,.32,18),GOLD,{parent:pile,pos:[0,.16,0],outline:.03});
   for(let i=0;i<10;i++){const a=Math.random()*6.28,r=.5+Math.random()*.35;P(new T3.CylinderGeometry(.07,.07,.025,12),GOLD,{parent:pile,pos:[Math.cos(a)*r,.02,Math.sin(a)*r],rot:[Math.random()*.4,0,Math.random()*.4],outline:0})}
   const egg2=P(Z.eggGeo,0,{material:Z.eggMat,parent:pile,pos:[.1,.42,0],rot:[0,0,.3],scale:[.25,.25,.25],outline:.06});glow(0x5ff7e8,.7,.5,pile).position.set(.1,.42,0);
   Z.torches=[];[[2.42,1.93],[-3.02,-.69]].forEach(([x,z])=>{const g=G(sc,[x,.85,z]);P(new T3.CylinderGeometry(.05,.06,.6,8),0x3a2a1a,{parent:g,pos:[0,.3,0]});P(new T3.CylinderGeometry(.1,.07,.14,8),0x2a2a33,{parent:g,pos:[0,.62,0]});
@@ -716,6 +734,22 @@ function initScene(){
   Z.camDuel={p:new T3.Vector3(-1.4,3.6,14.5),l:new T3.Vector3(.4,1.3,0)};
   Z.camP=Z.camHome.p.clone().add(new T3.Vector3(4,6,10));Z.camL=Z.camHome.l.clone();
   Z.ready=true;$('#loading').hidden=true;
+  if(HOME2){ // «Завр в квестах»: вид — треть экрана, чистая площадка, реплики и квесты под видом, камеру можно подобрать ползунками
+    app.classList.add('home2');
+    const setH=()=>app.style.setProperty('--h3',Math.round(app.clientHeight/3)+'px');setH();addEventListener('resize',setH);
+    const band=document.createElement('div');band.className='home2-band';band.innerHTML='<div class="say-slot" id="saySlot"></div>';hero.after(band);
+    band.appendChild($('.bottom-stack'));$('#saySlot').appendChild($('#say'));
+    Z.floorProps.forEach(o=>{o.visible=false});Z.torches.forEach(tc=>{tc.g.visible=false}); // просто площадка: без зубцов, факелов, пушки, бочек и кучки монет
+    const TUNE=Object.assign({el:8,d:10,y:2.1},(()=>{try{return JSON.parse(localStorage.getItem('zavrCam')||'{}')}catch(e){return{}}})());
+    const applyTune=()=>{const a=TUNE.el*Math.PI/180,p=[0,TUNE.y+Math.sin(a)*TUNE.d,Math.cos(a)*TUNE.d],l=[0,TUNE.y,0];CAMS.quests=CAMS.talk=[p,l];Z.camHome={p:new T3.Vector3(...p),l:new T3.Vector3(...l)};
+      $$('.cam-tune output').forEach(o=>{o.textContent=`угол ${TUNE.el}° · отдаление ${TUNE.d} · высота ${TUNE.y}`});try{localStorage.setItem('zavrCam',JSON.stringify(TUNE))}catch(e){}};
+    const tuneHTML='<div class="cam-tune"><label>Угол камеры<input type="range" min="0" max="45" step="1" data-k="el"><span></span></label><label>Отдаление<input type="range" min="5" max="22" step=".5" data-k="d"><span></span></label><label>Высота взгляда<input type="range" min="0" max="4.5" step=".1" data-k="y"><span></span></label><output></output></div>';
+    $$('.cmp').forEach(c=>c.insertAdjacentHTML('beforeend',tuneHTML));
+    $$('.cam-tune input').forEach(inp=>{inp.value=TUNE[inp.dataset.k];inp.nextElementSibling.textContent=inp.value;
+      inp.oninput=()=>{TUNE[inp.dataset.k]=+inp.value;$$(`.cam-tune input[data-k="${inp.dataset.k}"]`).forEach(o=>{o.value=inp.value;o.nextElementSibling.textContent=inp.value});applyTune()}});
+    applyTune();Z.camP=Z.camHome.p.clone();Z.camL=Z.camHome.l.clone();
+    if(/[?&]defeated/.test(location.search)){S.hp=0;Z.dino.visible=false} // посмотреть вид после победы
+  }
   cv.addEventListener('pointerdown',onDown);addEventListener('pointerup',onUp);addEventListener('pointercancel',()=>{drag=null});
   addEventListener('pointermove',onMove);Z.spinV=0;Z.spinYaw=0;Z.spinAcc=0;Z.cannonCd=0;
   requestAnimationFrame(loop);
@@ -751,7 +785,7 @@ function onUp(e){if(!drag)return;const d=drag;drag=null;if(d.moved<=10)onTap(e)}
 function setExpr(name,sec){Z.expr={name,t:sec}}
 function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if(!h)return;const part=(Z.partAt&&Z.partAt(h))||partOf(h.object); // тело — одна поверхность: пузо и хвост определяет модель$('#talkHint').classList.add('off');
   if(part==='parrot'){parrotTalk(true);return}
-  if(part==='cannon'){fireCannon();return}
+  if(part==='cannon'){if(Z.cannon.visible)fireCannon();return}
   if(!Z.dino.visible)return;
   sparks(h.point,0x9fe8ff,8,2,.25);
   if(part==='chest'){CH.play();return}
@@ -771,6 +805,14 @@ function resizeIfNeeded(){const c=Z.r.domElement,w=c.clientWidth,h=c.clientHeigh
 let last=0;
 function loop(now){requestAnimationFrame(loop);let dt=Math.min(.05,(now-(last||now))/1000);last=now;if(!Z.visible&&Z.mode==='home'&&!CH.on)return;resizeIfNeeded();
   if(Z.freeze>0){Z.freeze-=dt;dt*=.05}update(dt);Z.r.render(Z.sc,Z.cam)}
+function makeTrophy(){ // после победы на месте Завра стоит открытый сундук с яйцами
+  const tr=Z.chest.clone(true);tr.position.set(0,.02,.2);tr.scale.setScalar(2.3);tr.rotation.set(0,.25,0);
+  const lid=tr.getObjectByName('ChestLid');if(lid)lid.rotation.x=-1.9;
+  const eggs=tr.getObjectByName('TreasureEggs');if(eggs){eggs.visible=true;eggs.position.y=.34}
+  tr.traverse(o=>{if(!o.material||Array.isArray(o.material))return;if(o.name==='TreasureGlow'){o.material=o.material.clone();o.material.opacity=.5}
+    else if(o.name==='TreasureBeam'){o.material=o.material.clone();o.material.opacity=.14}
+    else if(eggs&&o.parent===eggs&&o.material.emissive){o.material=o.material.clone();o.material.emissive.setRGB(.15,.45,.42)}});
+  Z.sc.add(tr);Z.trophy=tr}
 function update(dt){
   Z.t+=dt;const t=Z.t;
   if(CH.on){CH.t+=dt;CH.ev=CH.ev.filter(e=>{if(CH.t>=e.at){e.f();return false}return true})}
@@ -804,10 +846,10 @@ function update(dt){
   if(Z.spinAcc>4&&!Z.acts.some(a=>a.kind==='dizzy')){Z.spinAcc=0;Z.act('dizzy',{dur:2.6});setExpr('dizzy',2.8);sfx.boing();VO.play('dizzy',true)}
   Z.cannonCd=Math.max(0,Z.cannonCd-dt);
   Z.dino.position.set(0,0,0);Z.dino.rotation.set(0,.1+Math.sin(t*.4)*.05+Z.spinYaw,0);let sq=1;
-  if(Z.mode==='home'&&!CH.on&&Z.dino.visible){Z.idleT=(Z.idleT??5)-dt;if(Z.idleT<=0&&!Z.acts.length&&Z.talkT<=0&&Math.abs(Z.spinV)<.01){Z.idleT=4.5+Math.random()*4;
+  if(Z.mode==='home'&&!CH.on&&Z.dino.visible){Z.idleT=(Z.idleT??5)-dt;if(Z.idleT<=0&&!Z.acts.length&&Z.talkT<=0&&Math.abs(Z.spinV)<.01){Z.idleT=HOME2?9+Math.random()*7:4.5+Math.random()*4;
     const k=pick(['sneak','count','toss','stomp','wink','sneak','toss','count']);
     if(k==='wink'){Z.winkT=.5;setExpr('sly',1.4)}else{Z.act(k,{dur:{sneak:2.6,count:2.8,toss:1.5,stomp:1}[k]});setExpr(k==='stomp'?'angry':k==='count'?'happy':'sly',{sneak:2.6,count:2.8,toss:1.5,stomp:1.2}[k])}
-    if(SND.ctx&&Math.random()<.4){const m={sneak:'sneaky',count:'count',toss:'key',stomp:'tap4',wink:pick(['idle1','idle2','idle3','idle4'])}[k];if(m)VO.play(m)}
+    if(SND.ctx&&Math.random()<(HOME2?.2:.4)){const m={sneak:'secret',count:'count',toss:'key',stomp:'tap4',wink:pick(['idle1','idle2','idle3','idle4'])}[k];if(m)VO.play(m)}
     if(k==='toss')setTimeout(sfx.whoosh,200)}}
   let lidOpen=0;Z.chest.quaternion.identity();
   /* actions */
@@ -853,6 +895,7 @@ function update(dt){
   if(Z.sync)Z.sync(dt); // модель может переносить движение «ручек» на свои кости (Сетка Meshy)
   Z.hitF=Math.max(0,(Z.hitF||0)-dt*3);const rg=rage*(.25+.15*Math.sin(t*6));
   Z.dinoMats.forEach(m=>{m.emissive.setRGB(Z.hitF+rg,Z.hitF*.7,Z.hitF*.7)});
+  if(HOME2){const show=S.hp<=0&&!Z.dino.visible&&!D.on;if(show&&!Z.trophy&&Z.chest)makeTrophy();if(Z.trophy){Z.trophy.visible=show;Z.trophy.rotation.y=.25+Math.sin(t*.6)*.08}}
   Z.shadowBlob.visible=Z.dino.visible&&Z.dino.position.y<3;Z.shadowBlob.scale.setScalar(1-Math.min(.6,Z.dino.position.y*.2));
   /* player */
   if(Z.player.visible){Z.pbody.position.y=Math.sin(t*3)*.04;if(Z.pAtk>0){Z.pAtk-=dt;Z.parm.rotation.x=-.6-1.2*Math.sin((1-Z.pAtk/.4)*Math.PI)}else Z.parm.rotation.x=-.6+Math.sin(t*2)*.06;
@@ -888,7 +931,7 @@ function update(dt){
   Z.boltT-=dt;if(Z.boltT<=0){strike();Z.boltT=(3+Math.random()*4)/(1+rage*1.5)}
   Z.flash*=Math.exp(-dt*7);Z.flashL.intensity=Z.flash*5;Z.hemi.intensity=.85+Z.flash*.9;Z.boltMat.opacity=Math.min(1,Z.flash*1.5);Z.boltGlowMat.opacity=Math.min(.6,Z.flash);
   const u=Z.sky.material.uniforms;u.flash.value=Z.flash;u.t.value=t;u.rage.value=lerp(u.rage.value,rage>.4?1:rage*.6,dt*2);
-  const say=$('#say');if(!say.classList.contains('off'))placeSay(say);
+  const say=$('#say');if(!HOME2&&!say.classList.contains('off'))placeSay(say);
 }
 /* Окно реплики не должно закрывать лицо: справа от головы → над шляпой → поверх шляпы до бровей → под подбородком */
 function placeSay(say){const W=hero.clientWidth,H=hero.clientHeight,bw=say.offsetWidth,bh=say.offsetHeight,
