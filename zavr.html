@@ -133,9 +133,13 @@ function burst() { const p = new T.Vector3(); N.ChestBody.getWorldPosition(p); f
 
 /* ---------- кадр: анимация из файла + взгляд, вращение, головокружение ---------- */
 let look = [0, 0], lk = [0, 0], spin = 0, spinV = 0, dizzy = 0;
-const q = new T.Quaternion(), e = new T.Euler();
+const q = new T.Quaternion(), e = new T.Euler(), qNeck = N.Neck.quaternion.clone(), qHead = N.Head.quaternion.clone();
 function update(dt) {
+  // микшер пишет в кость, только когда значение анимации меняется; поэтому перед кадром возвращаем чистую позу,
+  // иначе добавка взгляда накапливается на неподвижных участках анимации и голова уезжает
+  N.Neck.quaternion.copy(qNeck); N.Head.quaternion.copy(qHead);
   mixer.update(dt);
+  qNeck.copy(N.Neck.quaternion); qHead.copy(N.Head.quaternion);
   lk[0] += (look[0] - lk[0]) * Math.min(1, dt * 4); lk[1] += (look[1] - lk[1]) * Math.min(1, dt * 4);
   N.Neck.quaternion.multiply(q.setFromEuler(e.set(0, lk[0] * .32, 0)));
   N.Head.quaternion.multiply(q.setFromEuler(e.set(lk[1] * .14, lk[0] * .12, dizzy > 0 ? Math.sin(dizzy * 9) * .18 * Math.min(1, dizzy) : 0)));
