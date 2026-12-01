@@ -721,6 +721,7 @@ Z.act=function(kind,o={}){if(!Z.ready)return;Z.acts=Z.acts.filter(a=>a.kind!==ki
 Z.talk=function(sec){Z.talkT=Math.max(Z.talkT,sec)};
 Z.hit=function(s){Z.hitF=Math.max(Z.hitF||0,s);Z.kick=Math.max(Z.kick,.25*s)};
 Z.burst=function(color,n,at){if(!Z.ready)return;const p=at||new T3.Vector3(0,2.6+Z.dino.position.y,.6);sparks(p,color,n,5);stars(p,Math.round(n/5));shock(p,color,2.4)};
+if(/[?&]debug/.test(location.search))window.__Z=Z; // для проверки поз
 Z.headPos=function(){const v=new T3.Vector3();Z.head.getWorldPosition(v);v.y+=.5;return v};
 Z.screenHead=function(){const v=Z.headPos().project(Z.cam);return{x:(v.x+1)/2*hero.clientWidth,y:(1-v.y)/2*hero.clientHeight}};
 const TAPS=[];let drag=null;
