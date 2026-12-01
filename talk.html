@@ -471,7 +471,7 @@ const MUS={step:0,next:0,timer:null,intensity:0,
       if(s%2===1)noise(.04,{vol:this.intensity?.06:.03,freq:7000,type:'highpass',delay:d,bus:SND.musicBus});
       if(this.intensity===2&&s%8===7)tone(hz(this.bass[(s/2|0)%16]),spb,{type:'sawtooth',vol:.06,delay:d,bus:SND.musicBus});
       this.step++;this.next+=spb}}};
-document.addEventListener('pointerdown',e=>{const first=!SND.ctx;ac();if(first&&SND.on){startRain();MUS.start();setTimeout(()=>{VO.play('greet');setTimeout(()=>{if(!D.on&&!CH.played&&S.hp>0)CH.play()},(VO.lastDur||4000)+400)},250)}
+document.addEventListener('pointerdown',e=>{const first=!SND.ctx;ac();if(first&&SND.on){startRain();MUS.start();setTimeout(()=>{VO.play(MODE==='talk'?'greet_talk':'greet');setTimeout(()=>{if(!D.on&&!CH.played&&S.hp>0)CH.play()},(VO.lastDur||4000)+400)},250)}
   const b=e.target.closest('button');if(b&&!b.matches('.opt,.sh-opt,.sndBtn,#duelBtn'))sfx.tap()},true);
 
 /* ================= VOICE-OVER =================
@@ -479,7 +479,9 @@ document.addEventListener('pointerdown',e=>{const first=!SND.ctx;ac();if(first&&
    Without a file, the line shows as a subtitle and the browser's speech engine reads it (placeholder). */
 const LINES={
  greet:'Йо-хо-хо! Я Завр, гроза математики! Выполни задания — и, может быть, победишь меня.',
+ greet_talk:'Йо-хо-хо! Я Завр, капитан этой башни! Нажми на меня — поболтаем.',
  tap1:'Эй! Не тыкай в капитана!',tap2:'Думаешь, я тебя боюсь? Ха!',tap3:'Мой сундук тебе не достанется!',tap4:'Ну что, юнга, будешь решать или смотреть?',
+ tap5:'Осторожно, юнга! Я кусаюсь… иногда.',tap6:'Видал мою шляпу? Самая пиратская на всём море!',tap7:'Хочешь сокровища? Сначала реши задачку!',tap8:'Не боишься старого морского дракона? Смелый!',
  quest_hit:'Ай! Это было больно!',quest_hit2:'Хм… ты становишься сильнее.',quest_hit3:'Ещё одно задание? Ну погоди!',
  all_done:'Все задания выполнены?! Я ослаб… но всё равно не сдамся!',
  duel_start:'Один на один? Отлично! Посмотрим, как ты считаешь!',
@@ -490,10 +492,11 @@ const LINES={
  win:'Не-е-ет! Ладно… сундук твой. Но я вернусь завтра!',lose:'Ха-ха! Тренируйся, юнга, и возвращайся!',
  flee:'Сбежал? Я так и знал!',
  chest:'Эй! Не подглядывай! Тут мои сокровища — сто яиц!',chest_lost:'Мои яйца! Мои драгоценные яйца!',
- dizzy:'Ой-ой-ой… голова кружится!',tickle:'Хи-хи-хи! Щекотно!',hat:'Эй! Моя шляпа!',tail:'Ай! Не трогай хвост!',
- count:'Так-так… девяносто восемь, девяносто девять… сто! Все на месте.',key:'Ключик от сундука — только у меня!',
+ dizzy:'Ой-ой-ой… голова кружится!',tickle:'Хи-хи-хи! Щекотно!',belly:'Не трогай пузо! Там обед!',
+ idle1:'Скучно… Может, посчитаем что-нибудь?',idle2:'Эх, сто яиц… или сто одно? Надо пересчитать.',idle3:'Ветер попутный! Самое время для приключений!',idle4:'Эй, ты ещё тут? Нажми на меня!',hat:'Эй! Моя шляпа!',tail:'Ай! Не трогай хвост!',
+ count:'Так-так… девяносто восемь, девяносто девять… сто! Все на месте.',key:'Сокровища достаются только тем, кто умеет считать!',
  angry:'Всё! Ты меня достал!',heal:'Ням! Подкрепился — плюс десять!',shield:'Ха! Сундук — лучший щит!',
- sneaky:'Тс-с-с… никому не говори, где ключ.',quest_watch:'Эй! Ты что, задание решаешь?!',fast:'Ого, как быстро!',
+ sneaky:'Тс-с-с… никому не говори, где я прячу сундук.',quest_watch:'Эй! Ты что, задание решаешь?!',fast:'Ого, как быстро!',
  parrot1:'Кар-р! Сто яиц! Сто яиц!',parrot2:'Завр жадина! Кар-р!',parrot3:'Реши задачку! Реши задачку!'};
 const VO={cur:null,files:{},
   play(id,force,who){const text=LINES[id];if(!text)return 0;if(this.cur&&!force&&performance.now()<this.busyUntil)return 0;this.stop();
@@ -752,9 +755,9 @@ function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if
   if(TAPS.length>=4){TAPS.length=0;Z.act('roar');Z.act('stomp');setExpr('angry',2.5);sfx.bigroar();VO.play('angry',true);return}
   if(part==='hat'){Z.act('hatflip');sfx.whoosh();setTimeout(sfx.thud,700);VO.play('hat',true);return}
   if(part==='tail'){Z.act('jump',{dur:.7});setExpr('surprised',1.2);sfx.boing();VO.play('tail',true);return}
-  if(part==='belly'){Z.act('tickle',{dur:1.4});setExpr('happy',1.6);sfx.laugh();VO.play('tickle',true);return}
+  if(part==='belly'){Z.act('tickle',{dur:1.4});setExpr('happy',1.6);sfx.laugh();VO.play(pick(['tickle','belly']),true);return}
   const k=pick(['laugh','taunt','roar','wink']);if(k==='wink'){Z.winkT=.5;setExpr('sly',1.5);VO.play('sneaky',true);return}
-  Z.act(k);setExpr(k==='laugh'?'happy':k==='roar'?'angry':'sly',1.5);if(k==='laugh')sfx.laugh();if(k==='roar')sfx.roar();VO.play(pick(['tap1','tap2','tap3','tap4']),true)}
+  Z.act(k);setExpr(k==='laugh'?'happy':k==='roar'?'angry':'sly',1.5);if(k==='laugh')sfx.laugh();if(k==='roar')sfx.roar();VO.play(pick(['tap1','tap2','tap3','tap4','tap5','tap6','tap7','tap8']),true)}
 function parrotTalk(force){if(!Z.parState||Z.noParrot)return;Z.parState.flap=1.2;Z.parState.hop=.5;sfx.squawk();if(force||Math.random()<.5)VO.play(pick(['parrot1','parrot2','parrot3']),force,'Попугай')}
 function fireCannon(){if(Z.cannonCd>0)return;Z.cannonCd=2;const m=new T3.Vector3();Z.cannonMouth.getWorldPosition(m);sfx.boom();Z.shake=.35;
   fxSprite({pos:m,color:0xffd27a,size:.6,grow:5,life:.25});smoke(m,10,0x8a93b0,.9);sparks(m,0xffb347,16,4,.3);setExpr('surprised',1.2);
@@ -800,7 +803,7 @@ function update(dt){
   if(Z.mode==='home'&&!CH.on&&Z.dino.visible){Z.idleT=(Z.idleT??5)-dt;if(Z.idleT<=0&&!Z.acts.length&&Z.talkT<=0&&Math.abs(Z.spinV)<.01){Z.idleT=4.5+Math.random()*4;
     const k=pick(['sneak','count','toss','stomp','wink','sneak','toss','count']);
     if(k==='wink'){Z.winkT=.5;setExpr('sly',1.4)}else{Z.act(k,{dur:{sneak:2.6,count:2.8,toss:1.5,stomp:1}[k]});setExpr(k==='stomp'?'angry':k==='count'?'happy':'sly',{sneak:2.6,count:2.8,toss:1.5,stomp:1.2}[k])}
-    if(SND.ctx&&Math.random()<.4){const m={sneak:'sneaky',count:'count',toss:'key',stomp:'tap4'}[k];if(m)VO.play(m)}
+    if(SND.ctx&&Math.random()<.4){const m={sneak:'sneaky',count:'count',toss:'key',stomp:'tap4',wink:pick(['idle1','idle2','idle3','idle4'])}[k];if(m)VO.play(m)}
     if(k==='toss')setTimeout(sfx.whoosh,200)}}
   let lidOpen=0;Z.chest.quaternion.identity();
   /* actions */
