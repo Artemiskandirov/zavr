@@ -22,12 +22,15 @@
   const EYE_VS = ['varying vec3 vBind;', 'vBind = position;'];
   const EYE_FS = `
   #ifdef ZAVR_EYES
-  { // белок — из текстуры; зрачок и веко рисуются только по белку, поэтому край глаза и бровь сами их обрезают
-    float wht = smoothstep(.25, .45, min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b)));
+  { // глаз — всё, что в рамке глаза не кожа и не бровь (у них красный канал почти ноль): белок вместе с серыми тенями.
+    // Зрачок и веко рисуются только по глазу, поэтому край глаза и бровь сами их обрезают
+    float wht = smoothstep(.05, .16, sampledDiffuseColor.r);
     for (int i = 0; i < 2; i++) {
       vec3 rel = vBind - uEyeC[i];
       if (dot(rel, rel) > uEyeR2[i]) continue;
       vec2 q = vec2(dot(rel, uEyeU[i]), dot(rel, uEyeV[i]));
+      vec4 bx = uEyeBox[i]; float mw = (bx.y - bx.x) * .15, mh = (bx.w - bx.z) * .15;
+      if (q.x < bx.x - mw || q.x > bx.y + mw || q.y < bx.z - mh || q.y > bx.w + mh) continue;
       float R = uIrisR[i];
       vec2 d = (q - uIris[i]) / R; float r = length(d);
       vec3 iris = mix(vec3(.004, .02, .2), vec3(.06, .38, 1.), smoothstep(-.2, .95, -d.y));      // радужка: тёмный верх, яркий низ
@@ -37,10 +40,13 @@
       iris = mix(iris, vec3(1.), hl);                                                            // блики
       float inI = (1. - smoothstep(.96, 1.03, r)) * wht;
       diffuseColor.rgb = mix(diffuseColor.rgb, iris, inI);
-      float lidE = R * .05, eye = max(wht, inI), over = smoothstep(uLid[i] - lidE, uLid[i] + lidE, q.y);
-      vec3 lid = uSkin * mix(.55, .9, smoothstep(0., R * .7, q.y - uLid[i]));                    // веко темнее у кромки
+      // веко: кромка — дуга (ниже посередине), кожа темнее у кромки, тёмная ресничная линия
+      float cx = (bx.x + bx.y) * .5, hw = (bx.y - bx.x) * .5, ax = clamp((q.x - cx) / hw, -1., 1.);
+      float edge = uLid[i] - (bx.w - bx.z) * .16 * (1. - ax * ax);
+      float lidE = R * .05, eye = max(wht, inI), over = smoothstep(edge - lidE, edge + lidE, q.y);
+      vec3 lid = uSkin * mix(.5, .88, smoothstep(0., R * .8, q.y - edge));
       diffuseColor.rgb = mix(diffuseColor.rgb, lid, over * eye);
-      float lash = (1. - smoothstep(R * .04, R * .13, abs(q.y - uLid[i]))) * eye * uLash[i];
+      float lash = (1. - smoothstep(R * .05, R * .15, abs(q.y - edge))) * eye * uLash[i];
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0., .008, .05), lash);                       // ресничная кромка
     }
   }
@@ -48,14 +54,14 @@
   function eyeMaterial(T, mat, E, S, skin) {
     const V3 = a => new T.Vector3().fromArray(a), U = {
       uEyeC: { value: E.map(e => V3(e.ce).multiplyScalar(S)) }, uEyeU: { value: E.map(e => V3(e.u)) }, uEyeV: { value: E.map(e => V3(e.v)) },
-      uEyeR2: { value: E.map(e => (e.re * 1.4 * S) ** 2) }, uIrisR: { value: E.map(e => e.ri * S) }, uIris: { value: E.map(() => new T.Vector2()) },
+      uEyeR2: { value: E.map(e => (e.re * 1.4 * S) ** 2) }, uEyeBox: { value: E.map(e => new T.Vector4(e.left * S, e.right * S, e.bot * S, e.top * S)) }, uIrisR: { value: E.map(e => e.ri * S) }, uIris: { value: E.map(() => new T.Vector2()) },
       uLid: { value: E.map(e => e.top * S + 1) }, uLash: { value: [0, 0] }, uSkin: { value: new T.Color().setRGB(...skin.map(v => Math.pow(v / 255, 2.2))) }
     };
     mat.defines = Object.assign(mat.defines || {}, { ZAVR_EYES: '' });
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = EYE_VS[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  ' + EYE_VS[1]);
-      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin;\n'
+      sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uEyeC[2]; uniform vec3 uEyeU[2]; uniform vec3 uEyeV[2]; uniform float uEyeR2[2]; uniform vec4 uEyeBox[2]; uniform float uIrisR[2]; uniform vec2 uIris[2]; uniform float uLid[2]; uniform float uLash[2]; uniform vec3 uSkin;\n'
         + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + EYE_FS);
     };
     mat.customProgramCacheKey = () => 'zavr-rig-eyes';
@@ -65,7 +71,7 @@
         const half = (e.right - e.left) / 2 * S, halfV = (e.top - e.bot) / 2 * S, rest = e.iris.map(v => v * S * .55), [lx, ly] = this.look[i];
         U.uIris.value[i].set(rest[0] + lx * half * .5, rest[1] + ly * halfV * .42);
         const o = Math.max(0, Math.min(1, this.open[i]));
-        U.uLid.value[i] = o >= .999 ? e.top * S + 1 : (e.bot - .1 * (e.top - e.bot)) * S + o * (e.top - e.bot) * 1.1 * S; // 1 — веко убрано
+        const hgt = e.top - e.bot; U.uLid.value[i] = o >= .999 ? e.top * S + 1 : (e.bot - .12 * hgt + o * hgt * 1.5) * S; // 1 — веко убрано, 0 — глаз закрыт целиком
         U.uLash.value[i] = o >= .999 ? 0 : Math.min(1, (1 - o) * 6);
       });
     } };
@@ -166,6 +172,15 @@
       Z.arms.forEach((o, k) => { const s = o.userData.s, f = k ? .7 : .85; pose(k ? 'ArmR' : 'ArmL', o.rotation.x * f, o.rotation.y * f, (o.rotation.z - s * .35) * f, true); });
       N.HandR.quaternion.copy(base.HandR.q);
       if (hold > 0) { N.ArmR.quaternion.slerp(qPeekArm, hold); N.HandR.quaternion.slerp(qPeekHand, hold); }
+      // сундук показывается отдельно: вылетает из руки дугой, висит перед Завром справа, открывается, потом возвращается в руку
+      const fly = pk ? sm(.05, .7, t) * (1 - sm(4.7, 5.4, t)) : 0;
+      Z.chest.position.set(0, 0, 0); Z.chest.scale.setScalar(1 + .22 * fly);
+      if (fly > 0) {
+        N.Chest.updateWorldMatrix(true, false); const from = N.Chest.getWorldPosition(new T.Vector3());
+        const to = dino.localToWorld(new T.Vector3(1.45, 1.6 + .06 * Math.sin(t * 2.4), 1.85)), p = from.lerp(to, fly);
+        p.y += Math.sin(Math.PI * fly) * .45 * (t < 2.5 ? 1 : 0);
+        Z.chest.position.copy(N.Chest.worldToLocal(p));
+      }
       Z.legs.forEach((o, k) => pose(k ? 'LegR' : 'LegL', o.rotation.x * .8, 0, 0));
       Z.tail.forEach((o, k) => pose('Tail' + (k + 1), o.rotation.x * .5, o.rotation.y * .55, 0));
       // шляпа срослась с головой: пружинка и подскок — небольшие, сальто превращается в покачивание
