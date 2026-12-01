@@ -23,6 +23,7 @@ source = source.replace('__ZAVR_MODEL__', 'assets/zavr-model.js')
 source = source.replace('__ZAVR_CLASSIC__', 'assets/zavr-model-classic.js')
 source = source.replace('__ZAVR_V3__', 'assets/zavr-model-v3.js')
 source = source.replace('__ZAVR_MESHY__', 'assets/zavr-model-meshy.js')
+source = source.replace('__ZAVR_RIG__', 'assets/zavr-model-rig.js')
 source = source.replace('__VOICE_MAP__', 'null')
 left = re.findall(r'__[A-Z0-9_]+__', source)
 if left:

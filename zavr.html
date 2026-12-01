@@ -32,22 +32,16 @@
 <div class="say" id="say"></div>
 <div class="dock"><div class="hint" id="hint">Нажми на голову, руку, хвост или сундук · потяни, чтобы покрутить</div><div class="bar" id="bar"></div></div>
 <script src="assets/three.min.js"></script>
+<script src="assets/zavr-model-rig.js"></script>
 <script>
 (async () => {
 'use strict';
-/* Завр со скелетом: assets/models/zavr-rig.glb (собирается dev/rig/build.mjs). В файле — сетка с весами, 16 костей,
- * сундук с крышкой на правой руке и готовые анимации. Здесь они проигрываются как есть (так же их проиграет Cocos),
- * сверху — только взгляд за пальцем, вращение и вылет яиц из сундука. Без звука. */
+/* Завр со скелетом: assets/models/zavr-rig.glb (собирается dev/rig/build.mjs), загрузка и сцена — assets/zavr-model-rig.js.
+ * Анимации из файла проигрываются как есть (так же их проиграет Cocos); сверху — живые глаза (взгляд, моргание, прищур),
+ * брови, взгляд за пальцем, вращение и вылет яиц из сундука. Без звука. */
 const T = THREE; T.ColorManagement.legacyMode = false;
 
-/* ---------- GLB со скелетом и анимациями (без GLTFLoader) ---------- */
-const buf = await (await fetch('assets/models/zavr-rig.glb')).arrayBuffer();
-const jl = new DataView(buf).getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), BIN = 20 + jl + 8;
-const CT = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }, NC = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
-const acc = i => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], C = CT[a.componentType], o = BIN + (v.byteOffset || 0) + (a.byteOffset || 0); return new C(buf.slice(o, o + a.count * NC[a.type] * C.BYTES_PER_ELEMENT)); };
-const imgView = J.bufferViews[J.images[0].bufferView];
-const tex = new T.Texture(await createImageBitmap(new Blob([new Uint8Array(buf, BIN + (imgView.byteOffset || 0), imgView.byteLength)], { type: J.images[0].mimeType }), { imageOrientation: 'none' }));
-tex.flipY = false; tex.encoding = T.sRGBEncoding; tex.anisotropy = 4; tex.needsUpdate = true;
+const data = await ZavrModel.loadRig('assets/models/zavr-rig.glb'), J = data.J;
 
 /* ---------- сцена ---------- */
 const S = 4.7; // метры модели → сцена: рост ~4.5
@@ -68,40 +62,11 @@ const rimL = new T.DirectionalLight(0x7fb4ff, .9); rimL.position.set(-5, 4, -6);
 { const ped = new T.Mesh(new T.CylinderGeometry(2.2, 2.35, .35, 96), new T.MeshPhysicalMaterial({ color: 0x2c376f, roughness: .55, clearcoat: .4, envMap: env, envMapIntensity: .6 })); ped.position.y = -.18; ped.receiveShadow = true; scene.add(ped);
   const ring = new T.Mesh(new T.TorusGeometry(2.22, .035, 12, 160), new T.MeshPhysicalMaterial({ color: 0xffc12e, metalness: .7, roughness: .25, envMap: env })); ring.rotation.x = Math.PI / 2; scene.add(ring); }
 
-/* ---------- узлы, кости, сетки ---------- */
-const jointSet = new Set(J.skins[0].joints), nodes = J.nodes.map((nd, i) => {
-  const o = jointSet.has(i) ? new T.Bone() : new T.Group(); o.name = nd.name;
-  if (nd.translation) o.position.fromArray(nd.translation); if (nd.rotation) o.quaternion.fromArray(nd.rotation); if (nd.scale) o.scale.fromArray(nd.scale);
-  return o;
-});
-J.nodes.forEach((nd, i) => (nd.children || []).forEach(c => nodes[i].add(nodes[c])));
-const N = Object.fromEntries(nodes.map(o => [o.name, o]));
-const mats = J.materials.map(m => { const p = m.pbrMetallicRoughness, o = { roughness: p.roughnessFactor, metalness: p.metallicFactor, envMap: env, envMapIntensity: .7 };
-  if (p.baseColorTexture) Object.assign(o, { map: tex, envMapIntensity: .45 }); else o.color = new T.Color().setRGB(...p.baseColorFactor.slice(0, 3)); return new T.MeshStandardMaterial(o); });
-const geom = pr => { const g = new T.BufferGeometry(), A = pr.attributes;
-  g.setAttribute('position', new T.BufferAttribute(acc(A.POSITION), 3)); g.setAttribute('normal', new T.BufferAttribute(acc(A.NORMAL), 3));
-  if (A.TEXCOORD_0 != null) g.setAttribute('uv', new T.BufferAttribute(acc(A.TEXCOORD_0), 2));
-  if (A.JOINTS_0 != null) { g.setAttribute('skinIndex', new T.BufferAttribute(acc(A.JOINTS_0), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(acc(A.WEIGHTS_0), 4, true)); }
-  g.setIndex(new T.BufferAttribute(acc(pr.indices), 1)); return g; };
-const root = nodes[J.scenes[0].nodes[0]]; root.scale.setScalar(S); scene.add(root);
-let skin = null; const pickable = [];
-J.nodes.forEach((nd, i) => { if (nd.mesh == null) return; J.meshes[nd.mesh].primitives.forEach(pr => {
-  const m = nd.skin != null ? new T.SkinnedMesh(geom(pr), mats[pr.material]) : new T.Mesh(geom(pr), mats[pr.material]);
-  m.castShadow = true; m.receiveShadow = true; m.userData.part = nd.skin != null ? 'body' : 'chest'; nodes[i].add(m); pickable.push(m);
-  if (nd.skin != null) { skin = m; m.frustumCulled = false; }
-}); });
-{ const sk = J.skins[0], ibm = acc(sk.inverseBindMatrices); root.updateMatrixWorld(true);
-  skin.bind(new T.Skeleton(sk.joints.map(j => nodes[j]), sk.joints.map((j, k) => new T.Matrix4().fromArray(ibm, k * 16))), new T.Matrix4()); }
-const BONE_OF = J.skins[0].joints.map(j => J.nodes[j].name);
-
-/* ---------- анимации из файла ---------- */
-const clips = J.animations.map(a => {
-  const tracks = a.channels.map(c => { const s = a.samplers[c.sampler], name = J.nodes[c.target.node].name, tm = acc(s.input), v = acc(s.output);
-    return c.target.path === 'rotation' ? new T.QuaternionKeyframeTrack(name + '.quaternion', tm, v) : new T.VectorKeyframeTrack(name + '.position', tm, v); });
-  return new T.AnimationClip(a.name, -1, tracks);
-});
+/* ---------- Завр: кости, сетка, сундук, анимации, глаза ---------- */
+const RG = ZavrModel.rigScene(T, data, { scale: S, env }), N = RG.N, skin = RG.skin, pickable = RG.pickable, root = RG.root, BONE_OF = RG.boneOf, clips = RG.clips;
+scene.add(root);
 const mixer = new T.AnimationMixer(root), A = Object.fromEntries(clips.map(c => [c.name, mixer.clipAction(c)]));
-const LOOPS = new Set(J.animations.filter(a => a.extras && a.extras.loop).map(a => a.name));
+const LOOPS = RG.loops;
 for (const [k, a] of Object.entries(A)) if (!LOOPS.has(k)) { a.setLoop(T.LoopOnce, 1); a.clampWhenFinished = true; }
 let baseName = 'idle', cur = null; A.idle.play();
 function setBase(name) { // смена фоновой анимации; если идёт разовая — новая включится после неё
@@ -133,17 +98,27 @@ function burst() { const p = new T.Vector3(); N.ChestBody.getWorldPosition(p); f
 
 /* ---------- кадр: анимация из файла + взгляд, вращение, головокружение ---------- */
 let look = [0, 0], lk = [0, 0], spin = 0, spinV = 0, dizzy = 0;
-const q = new T.Quaternion(), e = new T.Euler(), qNeck = N.Neck.quaternion.clone(), qHead = N.Head.quaternion.clone();
+const q = new T.Quaternion(), e = new T.Euler(), life = ZavrModel.eyeLife();
+// кости, к которым добавляется своё движение поверх анимации. Микшер пишет в кость, только когда значение анимации меняется,
+// поэтому перед кадром возвращаем чистую позу — иначе добавка накапливается на неподвижных участках и кость уезжает
+const LAYER = ['Neck', 'Head', 'BrowL', 'BrowR'].map(n => ({ o: N[n], q: N[n].quaternion.clone(), p: N[n].position.clone() }));
+let flick = 0, flickT = 3 + Math.random() * 3, flickSide = 0;
 function update(dt) {
-  // микшер пишет в кость, только когда значение анимации меняется; поэтому перед кадром возвращаем чистую позу,
-  // иначе добавка взгляда накапливается на неподвижных участках анимации и голова уезжает
-  N.Neck.quaternion.copy(qNeck); N.Head.quaternion.copy(qHead);
+  LAYER.forEach(l => { l.o.quaternion.copy(l.q); l.o.position.copy(l.p); });
   mixer.update(dt);
-  qNeck.copy(N.Neck.quaternion); qHead.copy(N.Head.quaternion);
+  LAYER.forEach(l => { l.q.copy(l.o.quaternion); l.p.copy(l.o.position); });
   lk[0] += (look[0] - lk[0]) * Math.min(1, dt * 4); lk[1] += (look[1] - lk[1]) * Math.min(1, dt * 4);
   N.Neck.quaternion.multiply(q.setFromEuler(e.set(0, lk[0] * .32, 0)));
   N.Head.quaternion.multiply(q.setFromEuler(e.set(lk[1] * .14, lk[0] * .12, dizzy > 0 ? Math.sin(dizzy * 9) * .18 * Math.min(1, dizzy) : 0)));
   dizzy = Math.max(0, dizzy - dt);
+  // глаза: взгляд за пальцем с быстрыми скачками, моргание; в смехе — прищур, в головокружении — полуприкрыты
+  if (RG.eyes) { const l = life(dt, [lk[0] * 1.1, lk[1] * 1.1]), w = n => A[n].isRunning() ? A[n].getEffectiveWeight() : 0;
+    const open = l.open * (1 - .55 * w('laugh')) * (dizzy > 0 ? .55 : 1);
+    RG.eyes.look = [l.look, l.look]; RG.eyes.open = [open, open]; if (window.__eyesForce) Object.assign(RG.eyes, window.__eyesForce); RG.eyes.update(); }
+  // брови: вскидываются, когда Завр смотрит вверх, и иногда сами (одна или обе)
+  flickT -= dt; if (flickT < 0) { flick = 1; flickT = 3.5 + Math.random() * 4; flickSide = Math.random() < .4 ? (Math.random() < .5 ? 1 : 2) : 0; }
+  flick = Math.max(0, flick - dt * 2.2); const fl = Math.sin(Math.min(1, 1 - flick) * Math.PI) * (flick > 0 ? 1 : 0);
+  [N.BrowL, N.BrowR].forEach((b, k) => { const up = Math.max(0, lk[1]) * .045 + fl * .06 * (flickSide === 0 || flickSide === k + 1 ? 1 : 0); b.position.y += up; b.quaternion.multiply(q.setFromEuler(e.set(0, 0, (k ? -1 : 1) * up * 2.2))); });
   spin += spinV * dt; spinV *= Math.exp(-dt * 2.5); if (Math.abs(spinV) > 9 && dizzy <= 0) dizzy = 2.4; root.rotation.y = spin;
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; f.v.y -= 8 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt;
     if (f.m.position.y < .12) { f.m.position.y = .12; f.v.y = Math.abs(f.v.y) * .35; f.v.x *= .6; f.v.z *= .6; }
@@ -154,7 +129,7 @@ function update(dt) {
   say.classList.toggle('on', talking);
   if (talking) { const p = new T.Vector3(); N.Head.getWorldPosition(p); p.y += 2.1; p.x -= .2; p.project(cam); const r = cv.getBoundingClientRect(); say.style.left = Math.max(150, Math.min(r.width - 150, (p.x + 1) / 2 * r.width)) + 'px'; say.style.top = Math.max(110, (1 - p.y) / 2 * r.height) + 'px'; }
 }
-if (/[?&]debug/.test(location.search)) window.__zr = { play, setBase, mixer, A, N, cam, root };
+if (/[?&]debug/.test(location.search)) window.__zr = { play, setBase, mixer, A, N, cam, root, RG };
 
 /* ---------- ввод: нажатия по частям тела ---------- */
 const ray = new T.Raycaster(); let drag = null;
