@@ -150,23 +150,33 @@
     const mat = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .4, envMap: env, envMapIntensity: env ? .7 : 0 }, o));
     const P = (geo, c, o = {}) => { const m = new T.Mesh(geo, o.material || mat(c, o.mo)); if (o.pos) m.position.set(...o.pos); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); if (o.parent) o.parent.add(m); m.castShadow = true; return m; };
     lib.addTreasure(T, { P, G, mat, glow }, lib.textures(T), PAL, Z.chest, Z); Z.eggs.scale.setScalar(1.1);
-    const life = eyeLife(); let lookPrev = [0, 0];
-    Z.sync = dt => {
+    const life = eyeLife(), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    // своя постановка показа сундука («peek»): у этого Завра короткие руки и большая голова, и общий жест страницы
+    // (сундук к морде) загоняет сундук в голову. Здесь рука почти прямая — вперёд и вбок, сундук на уровне груди, в стороне от морды
+    const aim = d => { d = d.clone().normalize(); return new T.Quaternion().setFromEuler(new T.Euler(0, Math.atan2(-d.z, d.x), Math.asin(d.y))); };
+    const qPeekArm = aim(new T.Vector3(.78, -.34, .53)), qPeekHand = aim(new T.Vector3(.6, -.1, .79).applyQuaternion(qPeekArm.clone().invert()));
+    Z.sync = function (dt) { // this — объект Завра на странице (там же список действий acts)
+      const pk = (this.acts || []).find(a => a.kind === 'peek'), t = pk ? pk.t : 0;
+      const hold = pk ? sm(0, .8, t) * (1 - sm(4.6, 5.4, t)) : 0, gaze = hold * (1 - sm(3, 3.4, t)); // держит сундук; смотрит на него до рыка
       const h = Z.hips; N.Hips.position.copy(base.Hips.p); N.Hips.position.y += (h.position.y - 1.05) * .8; pose('Hips', h.rotation.x, h.rotation.y, h.rotation.z); N.Hips.scale.copy(h.scale);
       N.Spine.scale.set(1, 1 + (Z.body.scale.y - 1.1) * .5, 1);
-      const nr = Z.neck.rotation; pose('Neck', nr.x * .4, nr.y * .4, nr.z * .4); pose('Head', nr.x * .6, nr.y * .6, nr.z * .6);
-      pose('Jaw', -.05 + Z.jaw.rotation.x * .5, 0, 0);
+      const nr = Z.neck.rotation, mix = (a, b) => a + (b - a) * gaze, nx = mix(nr.x, .3), ny = mix(nr.y, .22 + .05 * Math.sin(t * 5)), nz = mix(nr.z, -.1);
+      pose('Neck', nx * .4, ny * .4, nz * .4); pose('Head', nx * .6, ny * .6, nz * .6);
+      pose('Jaw', -.05 + Math.max(Z.jaw.rotation.x, .32 * hold * sm(1.3, 1.7, t)) * .5, 0, 0); // открытая улыбка, когда крышка открыта
       Z.arms.forEach((o, k) => { const s = o.userData.s, f = k ? .7 : .85; pose(k ? 'ArmR' : 'ArmL', o.rotation.x * f, o.rotation.y * f, (o.rotation.z - s * .35) * f, true); });
+      N.HandR.quaternion.copy(base.HandR.q);
+      if (hold > 0) { N.ArmR.quaternion.slerp(qPeekArm, hold); N.HandR.quaternion.slerp(qPeekHand, hold); }
       Z.legs.forEach((o, k) => pose(k ? 'LegR' : 'LegL', o.rotation.x * .8, 0, 0));
       Z.tail.forEach((o, k) => pose('Tail' + (k + 1), o.rotation.x * .5, o.rotation.y * .55, 0));
       // шляпа срослась с головой: пружинка и подскок — небольшие, сальто превращается в покачивание
       pose('Hat', Math.sin(Z.hat.rotation.x) * .5, 0, Z.hat.rotation.z * .6); N.Hat.position.copy(base.Hat.p); N.Hat.position.y += Math.min(.1, Z.hat.position.y * .07);
-      Z.brows.forEach((b, k) => { const n = k ? 'BrowR' : 'BrowL'; N[n].position.copy(base[n].p); N[n].position.y += (b.position.y - 1.02) * .5; pose(n, 0, 0, b.rotation.z * .8); });
-      if (R.eyes) { // зрачки и моргание — из «ручек» глаз страницы, плюс собственные быстрые взгляды
+      Z.brows.forEach((b, k) => { const n = k ? 'BrowR' : 'BrowL', up = (b.position.y - 1.02) * .5 + .07 * gaze; N[n].position.copy(base[n].p); N[n].position.y += up; pose(n, 0, 0, b.rotation.z * .8 * (1 - gaze) + (k ? -1 : 1) * .18 * gaze); });
+      if (R.eyes) { // зрачки и моргание — из «ручек» глаз страницы, плюс собственные быстрые взгляды; при показе сундука — на сундук
         const l = life(dt, null);
         Z.eyes.forEach((o, i) => { const s = i ? 1 : -1, pu = o.userData.pupil.position, lx = (pu.x + s * .02) / .07, ly = (pu.y + .02) / .06;
-          R.eyes.look[i] = [Math.max(-1, Math.min(1, lx + l.look[0] * .35)), Math.max(-1, Math.min(1, ly + l.look[1] * .3))];
-          R.eyes.open[i] = o.scale.y; }); // моргает сама страница
+          const x = Math.max(-1, Math.min(1, lx + l.look[0] * .35)), y = Math.max(-1, Math.min(1, ly + l.look[1] * .3));
+          R.eyes.look[i] = [x + (1 - x) * gaze, y + (-.5 - y) * gaze];
+          R.eyes.open[i] = Math.max(o.scale.y, gaze); }); // моргает сама страница; на сокровища — глаза широко открыты
         R.eyes.update();
       }
     };
