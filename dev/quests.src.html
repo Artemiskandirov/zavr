@@ -643,6 +643,7 @@ function initScene(){
     const z=kind==='old'?ZavrModel.buildZavrClassic(T3,kit):kind==='v3'?ZavrModel.buildZavr3(T3,kit):kind==='meshy'?ZavrModel.buildZavrMeshy(T3,kit,MESHY):kind==='rig'?ZavrModel.buildZavrRig(T3,kit,RIG):ZavrModel.buildZavr(T3,kit);
     const pr=kind==='old'?ZavrModel.buildParrotClassic(T3,kit):ZavrModel.buildParrot(T3,kit);
     pr.root.position.set(-2.42,.86,1.93);pr.root.rotation.y=.95;z.dino.rotation.y=.1;
+    if(kind==='rig'){z.noParrot=true;pr.root.visible=false;pr.root.scale.setScalar(1e-4)} // у нового Завра попугая нет
     z.dinoMats=[];z.dino.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>{if((m.isMeshToonMaterial||m.isMeshStandardMaterial)&&m!==z.eggMat)z.dinoMats.push(m)})});
     return MODELS[kind]=Object.assign(z,{parrot:pr.root,parBody:pr.body,parHead:pr.head,parWings:pr.wings})}
   Z.useModel=function(kind){
@@ -651,7 +652,7 @@ function initScene(){
     if(kind==='rig'&&!RIG){rigLoading=rigLoading||ZavrModel.loadRig('assets/models/zavr-rig.glb').then(d=>{RIG=d;if(MODEL==='rig')Z.useModel('rig')}).catch(e=>console.warn('Завр со скелетом не загрузился',e));
       if(Z.dino)return;kind='v3'}
     const vis=Z.dino?Z.dino.visible:true;if(Z.dino){sc.remove(Z.dino);sc.remove(Z.parrot)}
-    delete Z.sync;delete Z.partAt; // у каждой модели свои
+    delete Z.sync;delete Z.partAt;delete Z.noParrot; // у каждой модели свои
     Object.assign(Z,makeModel(kind));sc.add(Z.dino);sc.add(Z.parrot);Z.dino.visible=vis;
     Z.acts=[];Z.hatExtra=null;Z.hatSpring={x:0,v:0,z:0,vz:0};Z.key.position.copy(Z.keyBase);Z.key.rotation.z=.4};
   Z.useModel(MODEL);
@@ -745,7 +746,7 @@ function onTap(e){if(!Z.ready||Z.mode!=='home'||CH.on)return;const h=pick3(e);if
   if(part==='belly'){Z.act('tickle',{dur:1.4});setExpr('happy',1.6);sfx.laugh();VO.play('tickle',true);return}
   const k=pick(['laugh','taunt','roar','wink']);if(k==='wink'){Z.winkT=.5;setExpr('sly',1.5);VO.play('sneaky',true);return}
   Z.act(k);setExpr(k==='laugh'?'happy':k==='roar'?'angry':'sly',1.5);if(k==='laugh')sfx.laugh();if(k==='roar')sfx.roar();VO.play(pick(['tap1','tap2','tap3','tap4']),true)}
-function parrotTalk(force){if(!Z.parState)return;Z.parState.flap=1.2;Z.parState.hop=.5;sfx.squawk();if(force||Math.random()<.5)VO.play(pick(['parrot1','parrot2','parrot3']),force,'Попугай')}
+function parrotTalk(force){if(!Z.parState||Z.noParrot)return;Z.parState.flap=1.2;Z.parState.hop=.5;sfx.squawk();if(force||Math.random()<.5)VO.play(pick(['parrot1','parrot2','parrot3']),force,'Попугай')}
 function fireCannon(){if(Z.cannonCd>0)return;Z.cannonCd=2;const m=new T3.Vector3();Z.cannonMouth.getWorldPosition(m);sfx.boom();Z.shake=.35;
   fxSprite({pos:m,color:0xffd27a,size:.6,grow:5,life:.25});smoke(m,10,0x8a93b0,.9);sparks(m,0xffb347,16,4,.3);setExpr('surprised',1.2);
   const ball=new T3.Group();ball.add(new T3.Mesh(new T3.SphereGeometry(.14,10,8),new T3.MeshBasicMaterial({color:0x111111})));Z.sc.add(ball);
