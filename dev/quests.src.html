@@ -84,13 +84,16 @@ h1,h2,h3,h4,p{margin:0}
 .phone.home2:not(.duel) .hero{height:var(--h3,280px)}
 .phone.home2 .shade,.phone.home2 .shade-top,.phone.home2 .brand-name,.phone.home2 .hero-top>div:first-child,.phone.home2 .chest-btn,.phone.home2 .talk-hint{display:none}
 .phone.home2 .hero-top{top:calc(var(--sb) + 10px);justify-content:flex-end}
-.home2-band{display:none;background:var(--night);color:#fff;padding:0 16px 18px}
+.home2-band{display:none;background:var(--night);color:#fff;padding:14px 16px 18px}
 .phone.home2 .home2-band{display:block}
 .phone.home2.duel .home2-band{display:none}
 .home2-band .bottom-stack{position:static}
-.say-slot{min-height:66px;display:flex;align-items:center;justify-content:center;padding:6px 0}
-.phone.home2 .say{position:relative;left:auto!important;top:auto!important;max-width:100%;transform:none;border-radius:18px;text-align:center;transition:opacity .3s}
-.phone.home2 .say.off{transform:translateY(6px)}
+.phone.home2 .say{left:50%!important;top:79%!important;transform:translate(-50%,-50%);max-width:88%;width:max-content;padding:7px 12px;border-radius:16px;font:700 13px/17px var(--ds);text-align:center;transition:opacity .3s,transform .3s}
+.phone.home2 .say.off{transform:translate(-50%,calc(-50% + 6px))}
+.phone.home2 .say::before{font-size:10px;line-height:12px;margin-bottom:1px}
+.phone.home2 .cine-bars,.phone.home2 .cine-cap{display:none}
+.phone.home2 .bottom-stack .talk-hint{display:none!important}
+.phone.home2.talk .home2-band{display:none}
 .cam-tune{display:grid;gap:6px;margin:8px 0 0;font:600 13px/16px var(--ds)}
 .cam-tune label{display:grid;grid-template-columns:92px 1fr 44px;align-items:center;gap:8px}
 .cam-tune input{width:100%}
@@ -512,12 +515,24 @@ const LINES={
 const VOICE_NEW=(window.ZAVR_VOICE||new URLSearchParams(location.search).get('voice'))==='new';
 const NEW_LINES=['greet_talk','tap5','tap6','tap7','tap8','belly','idle1','idle2','idle3','idle4','key']; // записанные новые реплики
 const newVoice=id=>NEW_LINES.includes(id)?id:/^tap\d$/.test(id)?pick(['tap5','tap6','tap7','tap8']):({greet:'greet_talk',tickle:'belly',hat:'tap6',tail:'tap5',angry:'tap8',chest:'sneaky',count:'key'})[id]||null;
+/* «Завр в квестах» (home.html): свой набор фраз про квесты недели и сокровища; записи — voice2/<id>.mp3,
+   пока записи нет — только пузырь с текстом (без голоса браузера). События игры сводятся к этим фразам, бой — без реплик */
+const LINES2={greet:'Йо-хо-хо! Я Завр, хранитель сокровищ! Выполни квесты недели — и посмотрим, отдам я тебе сундук или нет.',
+ tap1:'Эй, юнга! Сокровища сами себя не заработают!',tap2:'Квесты недели ждут! А я пока посторожу сундук.',tap3:'Хочешь мои яйца? Покажи, на что ты способен!',tap4:'Ха! Думаешь, я так просто отдам сокровища?',
+ hat:'Не трогай шляпу! Это шляпа настоящего капитана!',belly:'Ой! Не щекочи — я сундук уроню!',tail:'Ай, хвост! Лучше займись квестами!',
+ idle1:'Сто сияющих яиц… Интересно, кому они достанутся?',idle2:'Неделя не бесконечная, юнга! Квесты ждут.',idle3:'Ну что, сделаешь ещё одно задание?',
+ secret:'Тс-с-с… в сундуке сто сияющих яиц. Только никому!',watch:'Так-так, берёшься за задание? Посмотрим!',quest:'Ого, ещё один квест! Ты подбираешься к моему сундуку.',
+ all:'Все квесты недели выполнены?! Ладно… уговорил. Сокровища твои!',show:'Видал? Сто сияющих яиц! Выполни квесты недели — может, и отдам.',chest:'Эх… забирай свои яйца, юнга. Ты их честно заслужил!'};
+const v2id=id=>{const k=({greet:'greet',greet_talk:'greet',angry:'tap',hat:'hat',tickle:'belly',belly:'belly',tail:'tail',count:'idle',key:'idle',secret:'secret',sneaky:'secret',
+  quest_watch:'watch',quest_hit:'quest',quest_hit2:'quest',quest_hit3:'quest',all_done:'all',chest:'show',chest_lost:'chest',win:'chest'})[id]||(/^tap\d$/.test(id)?'tap':/^idle\d$/.test(id)?'idle':null);
+  return k==='tap'?pick(['tap1','tap2','tap3','tap4']):k==='idle'?pick(['idle1','idle2','idle3']):k};
 const VO={cur:null,files:{},
-  play(id,force,who){if(VOICE_NEW){id=newVoice(id);if(!id)return 0}const text=LINES[id];if(!text)return 0;if(this.cur&&!force&&performance.now()<this.busyUntil)return 0;this.stop();
+  play(id,force,who){let text,src;if(HOME2){id=v2id(id);if(!id)return 0;text=LINES2[id];src='voice2/'+id+'.mp3'}
+    else{if(VOICE_NEW){id=newVoice(id);if(!id)return 0}text=LINES[id];src=(window.VOICE&&window.VOICE[id])||('voice/'+id+'.mp3')}if(!text)return 0;if(this.cur&&!force&&performance.now()<this.busyUntil)return 0;this.stop();
     const dur=Math.max(1200,text.length*55);this.lastDur=dur;showSay(text,dur+600,who);if(!who)Z.talk(dur/1000);else if(Z.parState)Z.parState.talk=dur/1000;this.busyUntil=performance.now()+dur*.7;
     if(!SND.on)return dur;
-    const a=new Audio((window.VOICE&&window.VOICE[id])||('voice/'+id+'.mp3'));this.cur=a;let fell=false;
-    const fallback=()=>{if(fell||this.cur!==a)return;fell=true;this.tts(text)};
+    const a=new Audio(src);this.cur=a;let fell=false;
+    const fallback=()=>{if(fell||this.cur!==a)return;fell=true;if(!HOME2)this.tts(text)};
     a.addEventListener('error',fallback,{once:true});
     a.addEventListener('loadedmetadata',()=>{if(isFinite(a.duration)){if(!who)Z.talk(a.duration);showSay(text,a.duration*1000+500,who)}},{once:true});
     a.play().catch(fallback);return dur},
@@ -729,10 +744,9 @@ function initScene(){
   if(HOME2){ // «Завр в квестах»: вид — треть экрана, чистая площадка, реплики и квесты под видом, камеру можно подобрать ползунками
     app.classList.add('home2');
     const setH=()=>app.style.setProperty('--h3',Math.round(app.clientHeight/3)+'px');setH();addEventListener('resize',setH);
-    const band=document.createElement('div');band.className='home2-band';band.innerHTML='<div class="say-slot" id="saySlot"></div>';hero.after(band);
-    band.appendChild($('.bottom-stack'));$('#saySlot').appendChild($('#say'));
+    const band=document.createElement('div');band.className='home2-band';hero.after(band);band.appendChild($('.bottom-stack'));
     Z.floorProps.forEach(o=>{o.visible=false});Z.torches.forEach(tc=>{tc.g.visible=false}); // просто площадка: без зубцов, факелов, пушки, бочек и кучки монет
-    const TUNE=Object.assign({el:8,d:10,y:2.1},(()=>{try{return JSON.parse(localStorage.getItem('zavrCam')||'{}')}catch(e){return{}}})());
+    const TUNE=Object.assign({el:0,d:8,y:3.1},(()=>{try{return JSON.parse(localStorage.getItem('zavrCam')||'{}')}catch(e){return{}}})());
     const applyTune=()=>{const a=TUNE.el*Math.PI/180,p=[0,TUNE.y+Math.sin(a)*TUNE.d,Math.cos(a)*TUNE.d],l=[0,TUNE.y,0];CAMS.quests=CAMS.talk=[p,l];Z.camHome={p:new T3.Vector3(...p),l:new T3.Vector3(...l)};
       $$('.cam-tune output').forEach(o=>{o.textContent=`угол ${TUNE.el}° · отдаление ${TUNE.d} · высота ${TUNE.y}`});try{localStorage.setItem('zavrCam',JSON.stringify(TUNE))}catch(e){}};
     const tuneHTML='<div class="cam-tune"><label>Угол камеры<input type="range" min="0" max="45" step="1" data-k="el"><span></span></label><label>Отдаление<input type="range" min="5" max="22" step=".5" data-k="d"><span></span></label><label>Высота взгляда<input type="range" min="0" max="4.5" step=".1" data-k="y"><span></span></label><output></output></div>';
