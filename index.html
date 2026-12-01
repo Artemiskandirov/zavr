@@ -526,7 +526,7 @@ const newVoice=id=>NEW_LINES.includes(id)?id:/^tap\d$/.test(id)?pick(['tap5','ta
 /* «Завр в квестах» (home.html): свой набор фраз про квесты недели и сокровища; записи — voice2/<id>.mp3,
    пока записи нет — только пузырь с текстом (без голоса браузера). События игры сводятся к этим фразам, бой — без реплик */
 const LINES2={greet:'Йо-хо-хо! Я Завр, хранитель сокровищ! Выполни квесты недели — и посмотрим, отдам я тебе сундук или нет.',
- tap1:'Эй, юнга! Сокровища сами себя не заработают!',tap2:'Квесты недели ждут! А я пока посторожу сундук.',tap3:'Хочешь мои яйца? Покажи, на что ты способен!',tap4:'Ха! Думаешь, я так просто отдам сокровища?',
+ tap1:'Эй, юнга! Сокровища сами себя не заработают!',tap2:'Квесты недели ждут! А я пока посторожу сундук.',tap3:'Хочешь мои сокровища? Покажи, на что ты способен!',tap4:'Ха! Думаешь, я так просто отдам сокровища?',
  hat:'Не трогай шляпу! Это шляпа настоящего капитана!',belly:'Ой! Не щекочи — я сундук уроню!',tail:'Ай, хвост! Лучше займись квестами!',
  idle1:'Сто сияющих яиц… Интересно, кому они достанутся?',idle2:'Неделя не бесконечная, юнга! Квесты ждут.',idle3:'Ну что, сделаешь ещё одно задание?',
  secret:'Тс-с-с… в сундуке сто сияющих яиц. Только никому!',watch:'Так-так, берёшься за задание? Посмотрим!',quest:'Ого, ещё один квест! Ты подбираешься к моему сундуку.',
@@ -702,6 +702,7 @@ function initScene(){
       if(Z.dino)return;kind='v3'}
     const vis=Z.dino?Z.dino.visible:true;if(Z.dino){sc.remove(Z.dino);sc.remove(Z.parrot)}
     delete Z.sync;delete Z.partAt;delete Z.noParrot; // у каждой модели свои
+    if(Z.trophy){sc.remove(Z.trophy);Z.trophy=null} // открытый сундук пересобирается из сундука новой модели
     Object.assign(Z,makeModel(kind));sc.add(Z.dino);sc.add(Z.parrot);Z.dino.visible=vis;
     Z.acts=[];Z.hatExtra=null;Z.hatSpring={x:0,v:0,z:0,vz:0};Z.key.position.copy(Z.keyBase);Z.key.rotation.z=.4};
   Z.useModel(MODEL);
@@ -762,6 +763,7 @@ function initScene(){
     $$('.cam-tune input').forEach(inp=>{inp.value=TUNE[inp.dataset.k];inp.nextElementSibling.textContent=inp.value;
       inp.oninput=()=>{TUNE[inp.dataset.k]=+inp.value;$$(`.cam-tune input[data-k="${inp.dataset.k}"]`).forEach(o=>{o.value=inp.value;o.nextElementSibling.textContent=inp.value});applyTune()}});
     applyTune();Z.camP=Z.camHome.p.clone();Z.camL=Z.camHome.l.clone();
+    Z.camTrophy={p:new T3.Vector3(0,3.1,7.2),l:new T3.Vector3(0,1.15,0)}; // после победы камера смотрит на открытый сундук
     if(/[?&]defeated/.test(location.search)){S.hp=0;Z.dino.visible=false} // посмотреть вид после победы
   }
   cv.addEventListener('pointerdown',onDown);addEventListener('pointerup',onUp);addEventListener('pointercancel',()=>{drag=null});
@@ -820,12 +822,12 @@ let last=0;
 function loop(now){requestAnimationFrame(loop);let dt=Math.min(.05,(now-(last||now))/1000);last=now;if(!Z.visible&&Z.mode==='home'&&!CH.on)return;resizeIfNeeded();
   if(Z.freeze>0){Z.freeze-=dt;dt*=.05}update(dt);Z.r.render(Z.sc,Z.cam)}
 function makeTrophy(){ // после победы на месте Завра стоит открытый сундук с яйцами
-  const tr=Z.chest.clone(true);tr.position.set(0,.02,.2);tr.scale.setScalar(2.3);tr.rotation.set(0,.25,0);
+  const tr=Z.chest.clone(true);tr.position.set(0,.02,.2);tr.scale.setScalar(2.7);tr.rotation.set(0,.25,0);
   const lid=tr.getObjectByName('ChestLid');if(lid)lid.rotation.x=-1.9;
   const eggs=tr.getObjectByName('TreasureEggs');if(eggs){eggs.visible=true;eggs.position.y=.34}
-  tr.traverse(o=>{if(!o.material||Array.isArray(o.material))return;if(o.name==='TreasureGlow'){o.material=o.material.clone();o.material.opacity=.5}
-    else if(o.name==='TreasureBeam'){o.material=o.material.clone();o.material.opacity=.14}
-    else if(eggs&&o.parent===eggs&&o.material.emissive){o.material=o.material.clone();o.material.emissive.setRGB(.15,.45,.42)}});
+  // без свечения и луча; яйца — насыщенно-бирюзовые, почти без подсветки изнутри
+  tr.traverse(o=>{if(o.name==='TreasureGlow'||o.name==='TreasureBeam'){o.visible=false;return}
+    if(eggs&&o.parent===eggs&&o.material&&!Array.isArray(o.material)&&o.material.emissive){o.material=o.material.clone();o.material.emissive.setRGB(0,.05,.045);o.material.color.setRGB(.4,1,.9)}});
   Z.sc.add(tr);Z.trophy=tr}
 function update(dt){
   Z.t+=dt;const t=Z.t;
@@ -834,7 +836,7 @@ function update(dt){
   const aspectK=Math.max(1,.62/Z.cam.aspect);
   let want,look;
   if(CH.on&&CH.cam){want=CH.cam.p;look=CH.cam.l}
-  else{const tg=Z.mode==='duel'?Z.camDuel:Z.camHome;want=tg.p.clone();want.z*=aspectK*.9+.1;want.x*=aspectK;look=tg.l}
+  else{const tg=Z.mode==='duel'?Z.camDuel:(Z.trophy&&Z.trophy.visible&&Z.camTrophy)||Z.camHome;want=tg.p.clone();want.z*=aspectK*.9+.1;want.x*=aspectK;look=tg.l}
   const k=Math.min(1,dt*(CH.on?3.2:2.4));Z.camP.lerp(want,k);Z.camL.lerp(look,k);
   Z.shake*=Math.exp(-dt*7);Z.kick*=Math.exp(-dt*10);
   Z.cam.position.set(Z.camP.x+Math.sin(t*.35)*.12+(Math.random()-.5)*Z.shake,Z.camP.y+Math.sin(t*.5)*.05+(Math.random()-.5)*Z.shake,Z.camP.z-Z.kick);
