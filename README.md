@@ -30,6 +30,7 @@ assets/               ассеты для Cocos (их же использует 
 docs/                 документация
 tools/build-zavr.mjs  сборка zavr.glb из модели Blender
 tools/export.html     экспорт фона, environment.glb, chest.glb и картинок (с tools/save-server.mjs)
+post/                 пост для LinkedIn: слайдер, слайды PNG и PDF (post/slides.html — исходник, post/render.html — картинки)
 archive/              все прежние версии: модели, страницы, озвучка, сборка
 ```
 

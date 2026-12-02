@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1636">
+<title>Завр — пост для LinkedIn</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0f1636;--ink:#fff;--sub:rgba(255,255,255,.66);--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);--gold:#ffcc00;--teal:#65cdb7}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  body{background:radial-gradient(90% 50% at 50% 0%,#24317a 0%,var(--bg) 70%) no-repeat,var(--bg)}
+  a{color:inherit}
+  button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+  .wrap{max-width:560px;margin:0 auto;padding:28px 16px calc(env(safe-area-inset-bottom,0px) + 40px)}
+  .tag{font:800 13px/1 Manrope;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+  h1{margin:12px 0 0;font:700 30px/1.12 Unbounded}
+  .sub{margin:10px 0 0;font:500 15px/1.5 Manrope;color:var(--sub)}
+
+  /* слайдер: горизонтальная прокрутка с привязкой к слайдам */
+  .slider{position:relative;margin-top:22px}
+  .track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.45),0 0 0 1px var(--line)}
+  .track::-webkit-scrollbar{display:none}
+  .track img{flex:none;width:100%;height:auto;aspect-ratio:4/5;display:block;scroll-snap-align:center;background:#16205a}
+  .nav{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;background:rgba(15,22,54,.7);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 0 0 1px var(--line);transition:opacity .2s}
+  .nav:disabled{opacity:0;pointer-events:none}
+  .prev{left:10px}.next{right:10px}
+  .bar{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+  .dots{display:flex;gap:7px}
+  .dots button{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25);transition:width .25s,background .25s}
+  .dots button[aria-current="true"]{width:22px;border-radius:999px;background:var(--gold)}
+  .count{font:700 14px/1 Manrope;color:var(--sub);font-variant-numeric:tabular-nums}
+
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:16px;font:700 15px/1 Manrope;text-decoration:none;text-align:center}
+  .btn.main{background:var(--gold);color:var(--bg)}
+  .btn.alt{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+
+  h2{margin:34px 0 0;font:700 19px/1.2 Unbounded}
+  .post{position:relative;margin-top:12px;padding:18px 18px 20px;border-radius:20px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+  .post pre{margin:0;white-space:pre-wrap;font:500 15px/1.55 Manrope;color:rgba(255,255,255,.9)}
+  .copy{position:sticky;top:12px;float:right;margin:-4px -4px 8px 12px;padding:10px 14px;border-radius:12px;background:var(--gold);color:var(--bg);font:800 13px/1 Manrope}
+  .tips{margin:12px 0 0;padding-left:20px;font:500 15px/1.55 Manrope;color:var(--sub)}
+  .tips li{margin-top:6px}
+  .tips b{color:var(--ink)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="tag">Пост для LinkedIn</div>
+  <h1>Живой 3D-маскот за 2 дня</h1>
+  <p class="sub">9 слайдов 1080×1350. PDF загружается в LinkedIn как документ — получается листаемая карусель.</p>
+
+  <div class="slider">
+    <div class="track" id="track" tabindex="0" aria-label="Слайды поста"></div>
+    <button class="nav prev" id="prev" aria-label="Предыдущий слайд"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+    <button class="nav next" id="next" aria-label="Следующий слайд"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4 6 6-6 6"/></svg></button>
+  </div>
+  <div class="bar"><div class="dots" id="dots"></div><div class="count" id="count">1 / 9</div></div>
+
+  <div class="actions">
+    <a class="btn main" href="zavr-linkedin.pdf" download>Скачать PDF</a>
+    <a class="btn alt" href="../">Открыть Завра</a>
+  </div>
+
+  <h2>Текст поста</h2>
+  <div class="post"><button class="copy" id="copy">Скопировать</button><pre id="text">Два дня — и у детского приложения появился живой 3D-маскот, почти целиком сделанный с ИИ 🏴‍☠️
+
+Знакомьтесь: Завр, пиратский дракон. Он живёт на экране квестов недели, охраняет сундук со ста сияющими яйцами и отдаёт его, только когда выполнены все квесты.
+
+Как это получилось:
+
+1️⃣ ChatGPT — образ персонажа и развороты в T-позе: спереди, сбоку, сзади.
+2️⃣ Blender — по этим картинкам ChatGPT собрал 3D-модель: сетку, текстуру, скелет.
+3️⃣ Claude Code — перенёс модель в браузер на three.js: скелет на 28 костей, 7 анимаций, живые глаза, ночной порт с дождём, реакции на касания и финал «неделя выполнена».
+4️⃣ ElevenLabs — голос: 16 реплик Завра, звуки и пиратская мелодия.
+
+На выходе не только демо, но и пакет для разработчиков: модель с анимациями, фон, звуки, все настройки в JSON и документация для переноса в Cocos и для бэкенда.
+
+Чему научил этот проект:
+— ИИ отлично проводит по пути «идея → рабочий прототип», но решения остаются за тобой: как персонаж двигается, сколько говорит, где не мешает интерфейсу.
+— Главное — скорость итераций. «Сундук въезжает в морду», «пузырь закрывает яйца» — такие правки занимали минуты, а не спринт.
+— Персонаж оживает на мелочах: моргание, брови, взгляд за пальцем. Без них он кукла.
+
+Потыкать Завра вживую: artemiskandirov.github.io/zavr
+В карусели — весь путь по шагам 👉
+
+А вы уже собираете персонажей с ИИ? С какого шага начали бы?
+
+#ИИ #3D #геймдизайн #продуктовыйдизайн #EdTech #ChatGPT #Claude #ElevenLabs #Blender</pre></div>
+
+  <h2>Как публиковать</h2>
+  <ul class="tips">
+    <li><b>Документ, а не картинки:</b> «Начать публикацию» → «Добавить документ» → PDF. Так слайды листаются, а не складываются в коллаж.</li>
+    <li><b>Название документа</b> видно над каруселью: например, «Живой 3D-маскот за 2 дня».</li>
+    <li><b>Первые две строки</b> видны до «…ещё» — в них зацепка и цифры.</li>
+  </ul>
+</main>
+<script>
+  const N = 9, track = document.getElementById('track'), dots = document.getElementById('dots'), count = document.getElementById('count');
+  const prev = document.getElementById('prev'), next = document.getElementById('next');
+  for (let i = 1; i <= N; i++) {
+    const img = new Image(); img.src = `slides/${String(i).padStart(2, '0')}.png`; img.alt = `Слайд ${i} из ${N}`; img.loading = i < 3 ? 'eager' : 'lazy'; img.width = 1080; img.height = 1350; track.appendChild(img);
+    const d = document.createElement('button'); d.setAttribute('aria-label', `Слайд ${i}`); d.onclick = () => go(i - 1); dots.appendChild(d);
+  }
+  let cur = 0;
+  const go = i => track.scrollTo({ left: Math.max(0, Math.min(N - 1, i)) * track.clientWidth, behavior: 'smooth' });
+  const sync = () => { cur = Math.round(track.scrollLeft / track.clientWidth); count.textContent = `${cur + 1} / ${N}`;
+    [...dots.children].forEach((d, k) => d.setAttribute('aria-current', k === cur)); prev.disabled = cur === 0; next.disabled = cur === N - 1; };
+  track.addEventListener('scroll', () => requestAnimationFrame(sync)); sync();
+  prev.onclick = () => go(cur - 1); next.onclick = () => go(cur + 1);
+  track.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); go(cur + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); go(cur - 1); } });
+  document.getElementById('copy').onclick = async e => {
+    const b = e.currentTarget; try { await navigator.clipboard.writeText(document.getElementById('text').textContent); b.textContent = 'Скопировано'; }
+    catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById('text')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Выделено — ⌘C'; }
+    setTimeout(() => { b.textContent = 'Скопировать'; }, 2000);
+  };
+</script>
+</body>
+</html>
