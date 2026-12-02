@@ -24,7 +24,7 @@
  *   assets/models/environment.glb — башня с площадкой, фонарь, флаг, дальние башни, корабль, море, луна (без контуров и спрайтов)
  *   assets/models/chest.glb       — сундук отдельно от Завра (крышка ChestLid закрыта, открывается поворотом по X)
  *   assets/textures/*             — фоны-картинки с камер страницы и текстуры фона
- *   docs/img/home.jpg, trophy.jpg — картинки для документации */
+ *   docs/img/home.jpg, show.jpg, trophy.jpg — картинки для документации */
 (async () => {
 'use strict';
 const T = THREE, logEl = document.getElementById('log'), log = s => { logEl.textContent += s + '\n'; };
@@ -80,7 +80,10 @@ const dino = new T.Group(); dino.rotation.y = CFG.model.rotationY; dino.add(ZR.r
 const mixer = new T.AnimationMixer(ZR.root); mixer.clipAction(ZR.clips.find(c => c.name === 'idle')).play(); mixer.update(.6);
 W.rain.visible = true; for (let i = 0; i < 3; i++) W.update(1 / 60);
 await shot('docs/img/home.jpg', CFG.camera.home, 1170, 843);
-const TC = CFG.trophy, trophy = Zavr.makeChest(T, ZR.N, { lid: TC.lidAngle, eggsLift: TC.eggsLift, eggsScale: TC.eggsScale });
+{ const SH = CFG.show, sbox = Zavr.makeChest(T, ZR.N); Zavr.setChestOpen(sbox, 1, CFG.trophy); // показ сундука
+  sbox.position.set(...SH.position); sbox.rotation.set(SH.tilt, SH.yaw, 0); sbox.scale.setScalar(SH.scale); W.scene.add(sbox); ZR.N.Chest.visible = false;
+  await shot('docs/img/show.jpg', CFG.camera.show, 1170, 843); W.scene.remove(sbox); ZR.N.Chest.visible = true; }
+const TC = CFG.trophy, trophy = Zavr.makeChest(T, ZR.N); Zavr.setChestOpen(trophy, 1, TC);
 trophy.position.set(...TC.position); trophy.rotation.y = TC.rotationY; trophy.scale.setScalar(TC.scale); W.scene.add(trophy); dino.visible = false;
 await shot('docs/img/trophy.jpg', CFG.camera.trophy, 1170, 843);
 log('Готово.'); document.title = 'Экспорт готов';

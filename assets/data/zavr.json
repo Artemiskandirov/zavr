@@ -12,7 +12,7 @@
       "wave": { "loop": false, "use": "приветствие" },
       "jump": { "loop": false, "use": "сердится: шляпа, частые нажатия" },
       "laugh": { "loop": false, "use": "щекотка пуза" },
-      "chest": { "loop": false, "use": "показывает сундук; крышка открыта 0.62–2.25 с" },
+      "chest": { "loop": false, "use": "жест показа сундука; сундук в руке прячется, вылетает отдельный (show)" },
       "tail": { "loop": false, "use": "нажатие на хвост, иногда сам" }
     }
   },
@@ -20,7 +20,21 @@
     "fov": 36,
     "home": { "angle": 0, "distance": 8, "height": 3.1, "position": [0, 3.1, 8], "target": [0, 3.1, 0] },
     "trophy": { "position": [0, 3.1, 7.2], "target": [0, 1.15, 0] },
+    "show": { "position": [0.35, 3.0, 7.8], "target": [0.35, 2.7, 0] },
     "viewHeight": "1/3 высоты экрана"
+  },
+  "show": {
+    "position": [1.55, 2.05, 2.2],
+    "scale": 1.55,
+    "tilt": 0.35,
+    "yaw": -0.35,
+    "gaze": [0.35, -0.3],
+    "flyOut": 0.55,
+    "arc": 0.5,
+    "open": 0.45,
+    "minHold": 3,
+    "close": 0.3,
+    "flyBack": 0.5
   },
   "trophy": {
     "position": [0, 0.02, 0.2],
@@ -30,15 +44,15 @@
     "eggsLift": 0.1,
     "eggsScale": 1.3
   },
-  "bubble": { "x": "50%", "y": "79%", "yTrophy": "16%", "maxWidth": "88%", "font": "700 13px/17px" },
+  "bubble": { "x": "50%", "y": "79%", "yShow": "13%", "yTrophy": "16%", "maxWidth": "88%", "font": "700 13px/17px" },
   "sounds": {
     "music": { "file": "assets/audio/music.mp3", "loop": true, "volume": 0.35, "use": "пиратская мелодия, всё время" },
     "rain": { "file": "assets/audio/rain.mp3", "loop": true, "volume": 0.5, "use": "дождь, всё время" },
     "tap": { "file": "assets/audio/sfx/tap.mp3", "volume": 0.8, "use": "любое нажатие на Завра или сундук" },
     "roar": { "file": "assets/audio/sfx/roar.mp3", "volume": 0.8, "use": "короткий рык: шляпа, 4 нажатия за 4 с" },
     "laugh": { "file": "assets/audio/sfx/laugh.mp3", "volume": 0.8, "use": "смешок: щекотка пуза" },
-    "creak": { "file": "assets/audio/sfx/creak.mp3", "volume": 0.8, "use": "скрип крышки: через 0.3 с после начала chest" },
-    "treasure": { "file": "assets/audio/sfx/treasure.mp3", "volume": 0.7, "use": "звон сокровищ: через 0.6 с после начала chest, появление открытого сундука" }
+    "creak": { "file": "assets/audio/sfx/creak.mp3", "volume": 0.8, "use": "скрип крышки: крышка начинает открываться при показе сундука" },
+    "treasure": { "file": "assets/audio/sfx/treasure.mp3", "volume": 0.7, "use": "звон сокровищ: крышка открылась, сундук опустился на площадку, нажатие на открытый сундук" }
   },
   "idle": { "chatterEvery": [14, 22], "quietAfterTap": 12, "chatter": ["idle1", "idle2", "idle3", "secret"], "tailEvery": [8, 14] },
   "lines": [
@@ -50,7 +64,7 @@
     { "id": "hat", "text": "Не трогай шляпу! Это шляпа настоящего капитана!", "file": "assets/audio/voice/hat.mp3", "when": "нажатие на шляпу", "clip": "jump", "sfx": "roar" },
     { "id": "belly", "text": "Ой! Не щекочи — я сундук уроню!", "file": "assets/audio/voice/belly.mp3", "when": "нажатие на пузо", "clip": "laugh", "sfx": "laugh" },
     { "id": "tail", "text": "Ай, хвост! Лучше займись квестами!", "file": "assets/audio/voice/tail.mp3", "when": "нажатие на хвост", "clip": "tail" },
-    { "id": "show", "text": "Видал? Сто сияющих яиц! Выполни квесты недели — может, и отдам.", "file": "assets/audio/voice/show.mp3", "when": "нажатие на сундук или руку с сундуком", "clip": "chest", "sfx": "creak+treasure" },
+    { "id": "show", "text": "Видал? Сто сияющих яиц! Выполни квесты недели — может, и отдам.", "file": "assets/audio/voice/show.mp3", "when": "нажатие на сундук или руку с сундуком: сундук вылетает отдельно и открывается", "clip": "chest", "sfx": "creak+treasure" },
     { "id": "idle1", "text": "Сто сияющих яиц… Интересно, кому они достанутся?", "file": "assets/audio/voice/idle1.mp3", "when": "сам, если долго ничего не происходит" },
     { "id": "idle2", "text": "Неделя не бесконечная, юнга! Квесты ждут.", "file": "assets/audio/voice/idle2.mp3", "when": "сам, если долго ничего не происходит" },
     { "id": "idle3", "text": "Ну что, сделаешь ещё одно задание?", "file": "assets/audio/voice/idle3.mp3", "when": "сам, если долго ничего не происходит" },
