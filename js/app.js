@@ -11,14 +11,15 @@ const app = $('#app'), cv = $('#cv'), sayEl = $('#say');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr, not) => { const a = arr.filter(x => x !== not); return a[Math.floor(Math.random() * a.length)]; };
-const CFG = await (await fetch('assets/data/zavr.json')).json(), LINE = Object.fromEntries(CFG.lines.map(l => [l.id, l]));
+const CFG = await (await fetch('assets/data/zavr.json', { cache: 'no-cache' })).json(), LINE = Object.fromEntries(CFG.lines.map(l => [l.id, l]));
 
 /* ---------- сцена и камера ---------- */
 const R = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(2, devicePixelRatio || 1)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
 const W = ZavrWorld.buildWorld(T, R), scene = W.scene;
 const cam = new T.PerspectiveCamera(CFG.camera.fov, 1, .1, 400), V3 = a => new T.Vector3(...a);
-const CAM = { home: { p: V3(CFG.camera.home.position), l: V3(CFG.camera.home.target) }, trophy: { p: V3(CFG.camera.trophy.position), l: V3(CFG.camera.trophy.target) } };
+const CAM = { home: { p: V3(CFG.camera.home.position), l: V3(CFG.camera.home.target) }, show: { p: V3(CFG.camera.show.position), l: V3(CFG.camera.show.target) },
+  trophy: { p: V3(CFG.camera.trophy.position), l: V3(CFG.camera.trophy.target) } };
 let camGoal = CAM.home; const camLook = CAM.home.l.clone(); cam.position.copy(CAM.home.p);
 
 /* ---------- звук: фон по кругу, короткие звуки, озвучка ---------- */
@@ -67,10 +68,30 @@ function play(name) { // разовая анимация поверх фонов
 }
 mixer.addEventListener('finished', e => { if (e.action !== cur) return; const b = A[baseName]; b.reset().play(); b.crossFadeFrom(cur, .35, false); cur = null; });
 
-/* ---------- открытый сундук: стоит на площадке, когда все квесты выполнены ---------- */
-const TC = CFG.trophy, trophy = Zavr.makeChest(T, N, { lid: TC.lidAngle, eggsLift: TC.eggsLift, eggsScale: TC.eggsScale });
-trophy.name = 'Trophy'; trophy.visible = false; trophy.position.set(...TC.position); trophy.rotation.y = TC.rotationY; scene.add(trophy);
-const trophyPick = []; trophy.traverse(o => { if (o.isMesh) trophyPick.push(o); });
+/* ---------- плавные переходы: по реальному времени, чтобы шли в такт с озвучкой даже при редких кадрах ---------- */
+const tweens = [], smooth = x => x * x * (3 - 2 * x), backOut = x => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
+const tween = (dur, fn, ease = smooth) => new Promise(res => tweens.push({ start: performance.now(), dur: dur * 1000, fn, ease, res }));
+const cancelTweens = () => { tweens.length = 0; };
+
+/* ---------- сундук отдельно от Завра: при показе вылетает из руки и открывается перед Завром,
+   в конце недели остаётся открытым на площадке ---------- */
+const TC = CFG.trophy, SH = CFG.show, box = Zavr.makeChest(T, N); box.name = 'ShowChest'; box.visible = false; scene.add(box);
+const boxPick = []; box.traverse(o => { if (o.isMesh) boxPick.push(o); });
+const openBox = k => Zavr.setChestOpen(box, k, TC);
+const POSE = {
+  show: { p: V3(SH.position), q: new T.Quaternion().setFromEuler(new T.Euler(SH.tilt, SH.yaw, 0)), s: SH.scale },
+  trophy: { p: V3(TC.position), q: new T.Quaternion().setFromEuler(new T.Euler(0, TC.rotationY, 0)), s: TC.scale },
+  hand() { const p = new T.Vector3(), q = new T.Quaternion(), sc = new T.Vector3(); N.Chest.updateWorldMatrix(true, false); N.Chest.matrixWorld.decompose(p, q, sc); return { p, q, s: sc.x }; } };
+let boxMode = 'hand'; // hand — в руке у Завра, fly — летит, show — висит перед Завром, trophy — стоит на площадке
+const setBox = P => { box.position.copy(P.p); box.quaternion.copy(P.q); box.scale.setScalar(P.s); };
+function flyBox(to, dur, arc = 0) { // to — поза или функция позы (рука двигается вместе с анимацией)
+  const from = { p: box.position.clone(), q: box.quaternion.clone(), s: box.scale.x }; boxMode = 'fly';
+  return tween(dur, k => { const P = typeof to === 'function' ? to() : to; box.position.lerpVectors(from.p, P.p, k); box.position.y += Math.sin(Math.PI * k) * arc;
+    box.quaternion.slerpQuaternions(from.q, P.q, k); box.scale.setScalar(from.s + (P.s - from.s) * k); });
+}
+function boxOut() { // подменить сундук в руке отдельным (если он ещё не снаружи)
+  if (!box.visible) { setBox(POSE.hand()); openBox(0); box.visible = true; } N.Chest.visible = false;
+}
 
 /* ---------- облачко: исчезновение и появление ---------- */
 const fx = [];
@@ -81,8 +102,6 @@ function poof(at, n = 10) {
     s.scale.setScalar(rand(1, 1.6)); scene.add(s); fx.push({ s, v: new T.Vector3(Math.cos(a) * rand(1, 2.2), rand(.3, 1.2), Math.sin(a) * .5), t: 0, life: rand(.45, .7) });
   }
 }
-const pop = { o: null, from: 0, to: 1, t: 1, dur: .3, k: 1, done: null }; // плавный масштаб Завра или сундука
-function scaleTo(o, k, from, to, dur) { return new Promise(res => Object.assign(pop, { o, k, from, to, t: 0, dur, done: res })); }
 
 /* ---------- состояние недели ---------- */
 const DEMO = [
@@ -93,7 +112,7 @@ const DEMO = [
   { id: 'it', title: 'Информатика', sub: 'Алгоритмы', done: 0, total: 3, h: 260 },
   { id: 'logic', title: 'Курс «Логика»', sub: 'Пробный урок', done: 0, total: 4, h: 40 },
   { id: 'chess', title: 'Шахматы', sub: 'Как ходят фигуры', done: 1, total: 5, h: 180 }];
-let quests = DEMO.map(q => Object.assign({}, q)), weekDone = false, cutscene = false, seq = 0;
+let quests = DEMO.map(q => Object.assign({}, q)), weekDone = false, cutscene = false, showing = false, seq = 0;
 const allDone = () => quests.every(q => q.done >= q.total);
 function renderQuests() {
   const n = quests.filter(q => q.done >= q.total).length;
@@ -104,38 +123,52 @@ function renderQuests() {
     return `<button class="q${ok ? ' done' : ''}" data-id="${q.id}" aria-label="${q.title}: ${q.done} из ${q.total}"><span class="ic" style="--h:${q.h}">${q.title.replace(/^[^А-ЯA-Z]+/, '')[0]}</span><span><b>${q.title}</b><small>${q.sub}</small></span>`
       + `<span class="n">${ok ? '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10.5 4 4 8-9"/></svg>' : `${q.done} / ${q.total}`}</span></button>`; }).join('');
 }
-// вид «неделя выполнена»: Завра нет, на площадке открытый сундук, камера смотрит на него
+// вид «неделя выполнена» сразу, без сценария: Завра нет, на площадке открытый сундук, камера смотрит на него
 function trophyView(on) {
-  dino.visible = !on; trophy.visible = on; trophy.scale.setScalar(CFG.trophy.scale); dino.scale.setScalar(1);
-  camGoal = on ? CAM.trophy : CAM.home; app.classList.toggle('trophy', on);
+  dino.visible = !on; dino.scale.setScalar(1); N.Chest.visible = !on; box.visible = on; showing = false;
+  app.classList.toggle('trophy', on); app.classList.remove('showing'); camGoal = on ? CAM.trophy : CAM.home;
+  if (on) { setBox(POSE.trophy); openBox(1); boxMode = 'trophy'; } else boxMode = 'hand';
 }
-async function finishWeek() { // все квесты выполнены: реплика, Завр показывает сундук, исчезает — остаётся открытый сундук
-  const tok = ++seq; weekDone = true; cutscene = true; renderQuests();
+async function finishWeek() { // все квесты выполнены: реплика, Завр показывает сундук, исчезает — сундук опускается на площадку
+  const tok = ++seq; cancelTweens(); weekDone = true; cutscene = true; showing = false; renderQuests();
   await wait(500); if (tok !== seq) return;
   play('wave'); await say('all', true); if (tok !== seq) return;
-  play('chest'); setTimeout(() => tok === seq && sfx('creak'), 300); setTimeout(() => tok === seq && sfx('treasure'), 600);
-  await wait(1500); if (tok !== seq) return;
-  poof(new T.Vector3(0, 2.2, 0)); await scaleTo(dino, 1, 1, 0, .25); if (tok !== seq) return;
-  trophyView(true); trophy.scale.setScalar(0); sfx('treasure');
-  await scaleTo(trophy, CFG.trophy.scale, 0, 1, .5); if (tok !== seq) return;
-  await wait(500); if (tok !== seq) return;
+  play('chest'); boxOut(); app.classList.add('showing'); camGoal = CAM.show;
+  await flyBox(POSE.show, SH.flyOut, SH.arc); if (tok !== seq) return;
+  const o0 = Zavr.chestOpen(box); if (o0 < 1) { sfx('creak'); await tween(SH.open, k => openBox(o0 + (1 - o0) * k)); if (tok !== seq) return; }
+  sfx('treasure'); boxMode = 'show'; await wait(900); if (tok !== seq) return;
+  poof(new T.Vector3(0, 2.2, 0)); await tween(.25, k => dino.scale.setScalar(1 - k), x => x * x); if (tok !== seq) return;
+  dino.visible = false; app.classList.remove('showing'); app.classList.add('trophy'); camGoal = CAM.trophy;
+  await flyBox(POSE.trophy, .9, .3); if (tok !== seq) return;
+  boxMode = 'trophy'; sfx('treasure'); await wait(400); if (tok !== seq) return;
   await say('chest', true); cutscene = false;
 }
 async function newWeek() { // демо: всё сначала
-  const tok = ++seq; stopVoice(); quests = DEMO.map(q => Object.assign({}, q)); weekDone = false; cutscene = true; renderQuests();
+  const tok = ++seq; cancelTweens(); stopVoice(); quests = DEMO.map(q => Object.assign({}, q)); weekDone = false; cutscene = true; renderQuests();
   poof(new T.Vector3(0, 2.2, 0)); trophyView(false); dino.scale.setScalar(0);
-  await scaleTo(dino, 1, 0, 1, .35); if (tok !== seq) return;
+  await tween(.35, k => dino.scale.setScalar(k), backOut); if (tok !== seq) return;
   cutscene = false; play('wave'); say('greet', true);
+}
+// показ сундука: вылетает из руки, крупно висит перед Завром и открывается, пока Завр говорит; потом закрывается и возвращается в руку
+async function showChest() {
+  const tok = ++seq; showing = true; app.classList.add('showing');
+  play('chest'); const talk = say('show', true); boxOut(); camGoal = CAM.show;
+  await flyBox(POSE.show, SH.flyOut, SH.arc); if (tok !== seq) return;
+  boxMode = 'show'; sfx('creak'); await tween(SH.open, openBox); if (tok !== seq) return;
+  sfx('treasure'); await Promise.all([talk, wait(SH.minHold * 1000)]); if (tok !== seq) return;
+  await tween(SH.close, k => openBox(1 - k)); if (tok !== seq) return;
+  app.classList.remove('showing'); camGoal = CAM.home;
+  await flyBox(POSE.hand, SH.flyBack, SH.arc * .6); if (tok !== seq) return;
+  box.visible = false; N.Chest.visible = true; boxMode = 'hand'; showing = false;
 }
 
 /* ---------- нажатия ---------- */
 let taps = [], lastTap = -1e9, lastWatch = -1e9, tapLine = null, idleAt = performance.now() + 18000, tailAt = performance.now() + rand(...CFG.idle.tailEvery) * 1000, chatLine = null;
-function showChest(line) { play('chest'); setTimeout(() => sfx('creak'), 300); setTimeout(() => sfx('treasure'), 600); say(line, true); }
 function tapZavr(part) {
   const now = performance.now(); lastTap = now; sfx('tap');
   taps = taps.filter(t => now - t < 4000); taps.push(now);
   if (taps.length >= 4) { taps = []; play('jump'); sfx('roar'); say('tap4', true); return; }
-  if (part === 'chest') showChest('show');
+  if (part === 'chest') showChest();
   else if (part === 'hat') { play('jump'); sfx('roar'); say('hat', true); }
   else if (part === 'belly') { play('laugh'); sfx('laugh'); say('belly', true); }
   else if (part === 'tail') { play('tail'); say('tail', true); }
@@ -154,14 +187,14 @@ const ray = new T.Raycaster(); let drag = null, look = [0, 0], lk = [0, 0], spin
 const ndc = ev => { const r = cv.getBoundingClientRect(); return new T.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); };
 cv.addEventListener('pointerdown', ev => { drag = { x: ev.clientX, moved: 0, last: performance.now() }; });
 cv.addEventListener('pointermove', ev => { const p = ndc(ev); look = [Math.max(-1, Math.min(1, p.x * 1.2)), Math.max(-1, Math.min(1, p.y * 1.2))];
-  if (!drag || cutscene || !dino.visible) return; const dx = ev.clientX - drag.x, now = performance.now(); drag.x = ev.clientX; drag.moved += Math.abs(dx);
+  if (!drag || cutscene || showing || !dino.visible) return; const dx = ev.clientX - drag.x, now = performance.now(); drag.x = ev.clientX; drag.moved += Math.abs(dx);
   if (drag.moved > 8) { spin += dx * .01; spinV = dx * .01 / Math.max(.008, (now - drag.last) / 1000); } drag.last = now; });
 cv.addEventListener('pointerleave', () => { look = [0, 0]; });
 cv.addEventListener('pointercancel', () => { drag = null; });
 cv.addEventListener('pointerup', ev => {
-  const d = drag; drag = null; if (!d || d.moved > 8 || cutscene) return;
+  const d = drag; drag = null; if (!d || d.moved > 8 || cutscene || showing) return;
   ray.setFromCamera(ndc(ev), cam);
-  if (trophy.visible) { if (ray.intersectObjects(trophyPick, false).length) { sfx('tap'); sfx('treasure'); say('chest', true); } return; }
+  if (boxMode === 'trophy') { if (ray.intersectObjects(boxPick, false).length) { sfx('tap'); sfx('treasure'); say('chest', true); } return; }
   const h = ray.intersectObjects(ZR.pickable, false)[0]; if (h) tapZavr(partAt(h));
 });
 $('#list').addEventListener('click', e => {
@@ -188,7 +221,8 @@ function update(dt) {
   LAYER.forEach(l => { l.o.quaternion.copy(l.q); l.o.position.copy(l.p); });
   mixer.update(dt);
   LAYER.forEach(l => { l.q.copy(l.o.quaternion); l.p.copy(l.o.position); });
-  lk[0] += (look[0] - lk[0]) * Math.min(1, dt * 4); lk[1] += (look[1] - lk[1]) * Math.min(1, dt * 4);
+  const lg = box.visible && dino.visible ? SH.gaze : look; // пока сундук снаружи — Завр смотрит на него
+  lk[0] += (lg[0] - lk[0]) * Math.min(1, dt * 4); lk[1] += (lg[1] - lk[1]) * Math.min(1, dt * 4);
   N.Neck.quaternion.multiply(q.setFromEuler(e.set(0, lk[0] * .32, 0)));
   N.Head.quaternion.multiply(q.setFromEuler(e.set(-lk[1] * .14, lk[0] * .12, 0)));
   if (ZR.eyes) { const l = life(dt, [lk[0] * 1.1, lk[1] * 1.1]), w = n => A[n].isRunning() ? A[n].getEffectiveWeight() : 0, open = l.open * (1 - .55 * w('laugh'));
@@ -199,13 +233,14 @@ function update(dt) {
   spin += spinV * dt; spinV *= Math.exp(-dt * 2.5); if (!drag && Math.abs(spinV) < .5) spin *= Math.exp(-dt * 1.6); // покрутили — сам возвращается лицом
   spin = Math.atan2(Math.sin(spin), Math.cos(spin)); dino.rotation.y = CFG.model.rotationY + spin;
   // сам: изредка машет хвостом, а если долго тихо — говорит
-  if (!weekDone && !cutscene && dino.visible) {
+  if (!weekDone && !cutscene && !showing && dino.visible) {
     if (now > tailAt) { tailAt = now + rand(...CFG.idle.tailEvery) * 1000; if (!cur && now > VO.until) play('tail'); }
     if (now > idleAt && now > VO.until && now - lastTap > CFG.idle.quietAfterTap * 1000) say(chatLine = pick(CFG.idle.chatter, chatLine));
   }
-  trophy.rotation.y = CFG.trophy.rotationY + Math.sin(now / 1000 * .6) * .08;
-  if (pop.o && pop.t < 1) { pop.t = Math.min(1, pop.t + dt / pop.dur); const s = pop.t, ease = pop.to > pop.from ? 1 + 2.2 * (s - 1) ** 3 + 1.2 * (s - 1) ** 2 : s * s; // появление с лёгким перелётом
-    pop.o.scale.setScalar(pop.k * (pop.from + (pop.to - pop.from) * ease)); if (pop.t >= 1) { pop.o.scale.setScalar(pop.k * pop.to); const d = pop.done; pop.done = null; d && d(); } }
+  for (let i = tweens.length - 1; i >= 0; i--) { const w = tweens[i], k = Math.min(1, (now - w.start) / w.dur); w.fn(w.ease(k)); if (k >= 1) { tweens.splice(i, 1); w.res(); } }
+  // сундук снаружи: перед Завром слегка покачивается вверх-вниз, на площадке — поворачивается туда-сюда
+  if (boxMode === 'show') { box.position.copy(POSE.show.p); box.position.y += Math.sin(now / 1000 * 2.4) * .05; }
+  if (boxMode === 'trophy') box.rotation.set(0, TC.rotationY + Math.sin(now / 1000 * .6) * .08, 0);
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; f.s.position.addScaledVector(f.v, dt); f.s.scale.multiplyScalar(1 + dt * 1.4); f.s.material.opacity = .7 * (1 - f.t / f.life) ** 2;
     if (f.t >= f.life) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); } }
   // камера: на узком виде отъезжает, чтобы Завр помещался
@@ -219,7 +254,7 @@ renderQuests();
 if (Q.has('done')) { quests.forEach(x => { x.done = x.total; }); weekDone = true; renderQuests(); trophyView(true); cam.position.copy(CAM.trophy.p); camLook.copy(CAM.trophy.l); }
 else setTimeout(() => { play('wave'); say('greet', true); }, 700);
 startLoops();
-if (Q.has('debug')) window.__z = { A, N, ZR, W, cam, play, say, setBase, finishWeek, newWeek, trophy, dino, CFG };
+if (Q.has('debug')) window.__z = { A, N, ZR, W, cam, play, say, setBase, finishWeek, newWeek, showChest, box, POSE, CAM, dino, CFG };
 let last = performance.now();
 (function frame(now) { requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; resize(); update(dt); R.render(scene, cam); })(last);
 })().catch(err => { console.error(err); const s = document.getElementById('say'); s.textContent = 'Не удалось загрузить Завра: ' + err.message; s.classList.remove('off'); });

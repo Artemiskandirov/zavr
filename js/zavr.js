@@ -1,7 +1,7 @@
 /* Завр: assets/models/zavr.glb (собирается tools/build-zavr.mjs из модели Blender).
  * loadZavr — загрузка GLB без GLTFLoader; zavrScene — кости, сетка с весами, сундук, анимации из файла и живые глаза
  * (зрачки и веки рисует шейдер поверх текстуры без нарисованных зрачков); eyeLife — случайные взгляды и моргание;
- * makeChest — сундук отдельно от Завра; studioEnv — окружение для отражений.
+ * makeChest и setChestOpen — сундук отдельно от Завра; studioEnv — окружение для отражений.
  * Требует three.js r149 (js/three.min.js). */
 (function (root) {
   'use strict';
@@ -140,19 +140,26 @@
     };
   }
 
-  /* сундук отдельно от Завра — копия узлов ChestBody и ChestLid (у Завра он в правой руке): открытый сундук на площадке и assets/models/chest.glb.
-   * lid — угол крышки по оси X в радианах (0 — закрыт), eggsLift и eggsScale — яйца приподнять и увеличить, чтобы были видны над краем */
-  function makeChest(T, N, o = {}) {
-    const g = new T.Group(), body = N.ChestBody.clone(true), lid = N.ChestLid.clone(true); g.name = 'Chest';
-    lid.quaternion.setFromEuler(new T.Euler(o.lid || 0, 0, 0));
+  /* сундук отдельно от Завра — копия узлов ChestBody и ChestLid (у Завра он в правой руке): показ сундука, открытый сундук
+   * на площадке и assets/models/chest.glb. Создаётся закрытым; setChestOpen(g, k, o) открывает его на долю k (0…1): крышка
+   * поворачивается по оси X до o.lidAngle, яйца увеличиваются от своего центра до o.eggsScale и поднимаются на o.eggsLift,
+   * чтобы были видны над краем */
+  const CHEST = new WeakMap(); // крышка и яйца сундука — не в userData, чтобы не попадали в extras при экспорте в glTF
+  function makeChest(T, N) {
+    const g = new T.Group(), body = N.ChestBody.clone(true), lid = N.ChestLid.clone(true), eggs = []; g.name = 'Chest';
+    lid.quaternion.identity();
     [body, lid].forEach(n => n.traverse(m => {
       if (!m.isMesh) return; m.material = m.material.clone(); m.name = m.material.name;
       if (!/^Egg/.test(m.material.name)) return;
       m.material.emissive.setRGB(0, .05, .045); // насыщенные, чуть светятся изнутри
-      const k = o.eggsScale || 1; m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox.getCenter(new T.Vector3());
-      m.scale.setScalar(k); m.position.addScaledVector(c, 1 - k); m.position.y += o.eggsLift || 0;
+      m.geometry.computeBoundingBox(); eggs.push({ m, c: m.geometry.boundingBox.getCenter(new T.Vector3()), p: m.position.clone() });
     }));
-    g.add(body, lid); return g;
+    g.add(body, lid); CHEST.set(g, { lid, eggs, e: new T.Euler(), open: 0 }); return g;
+  }
+  function setChestOpen(g, k, o) {
+    const C = CHEST.get(g), s = 1 + (o.eggsScale - 1) * k; C.open = k;
+    C.lid.quaternion.setFromEuler(C.e.set(o.lidAngle * k, 0, 0));
+    C.eggs.forEach(({ m, c, p }) => { m.scale.setScalar(s); m.position.copy(p).addScaledVector(c, 1 - s); m.position.y += o.eggsLift * k; });
   }
 
   /* мягкое студийное окружение для отражений на Завре (светлый верх, два софтбокса) */
@@ -166,5 +173,7 @@
     const pm = new T.PMREMGenerator(renderer), tex = pm.fromScene(sc, .02).texture; pm.dispose(); return tex;
   }
 
-  root.Zavr = { loadZavr, zavrScene, eyeLife, makeChest, studioEnv };
+  const chestOpen = g => CHEST.get(g).open;
+
+  root.Zavr = { loadZavr, zavrScene, eyeLife, makeChest, setChestOpen, chestOpen, studioEnv };
 })(typeof window !== 'undefined' ? window : globalThis);
